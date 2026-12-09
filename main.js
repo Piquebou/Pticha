@@ -1,0 +1,320 @@
+const { app, BrowserWindow, protocol, net, shell, ipcMain, Menu, Tray, Notification, nativeImage, safeStorage, session, nativeTheme, clipboard } = require("electron");
+const fs = require("fs");
+const crypto = require("crypto");
+const path = require("path");
+const http = require("http");
+const { pathToFileURL } = require("url");
+const { contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
+
+// Privileged "app://" scheme: allows fetch() of the encryption WASM and persistent IndexedDB
+protocol.registerSchemesAsPrivileged([
+  { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+]);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+const isMac = process.platform === "darwin";
+let win;
+let quitting = false;
+let tray = null;
+
+// Menu: essential on macOS (Cmd+C/V/X/A/Q go through the Edit menu)
+function buildMenu() {
+  if (!isMac) return Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: APP_NAME, submenu: [{ role: "about", label: mainText(uiLang, "about") }, { type: "separator" }, { role: "services" }, { type: "separator" },
+      { role: "hide", label: mainText(uiLang, "hide") }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: mainText(uiLang, "quitApp") }] },
+    { role: "editMenu" },
+    { label: mainText(uiLang, "view"), submenu: [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] },
+    { role: "windowMenu" },
+  ]));
+}
+
+// Remembered theme (light / dark / system): avoids a colour flash at start-up
+const themeFile = () => path.join(app.getPath("userData"), "theme-mode");
+function savedThemeMode() {
+  try { const m = fs.readFileSync(themeFile(), "utf8").trim(); return isValidThemeMode(m) ? m : "light"; } catch { return "light"; }
+}
+
+// Notification area (Windows: bottom right; Linux: depends on the desktop) — macOS keeps the Dock icon.
+// Closing the window hides it: Pticha stays connected and keeps notifying; "Quit" from the icon.
+const closeToTrayFile = () => path.join(app.getPath("userData"), "close-to-tray");
+function closeToTray() {
+  try { return fs.readFileSync(closeToTrayFile(), "utf8").trim() !== "0"; } catch { return true; }   // on by default
+}
+const trayIcon = (unread) => nativeImage.createFromPath(path.join(__dirname, "renderer", unread ? "tray-unread.png" : "tray.png"));
+function showWindow() {
+  if (!win || win.isDestroyed()) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+// Interface language (sent by the window, remembered for the next start)
+const langFile = () => path.join(app.getPath("userData"), "language");
+let uiLang = "en";
+try { const l = fs.readFileSync(langFile(), "utf8").trim(); if (isValidLanguage(l)) uiLang = l; } catch {}
+function trayMenu() {
+  return Menu.buildFromTemplate([
+    { label: mainText(uiLang, "open"), click: showWindow },
+    { type: "separator" },
+    { label: "Pticha " + app.getVersion(), enabled: false },
+    { label: mainText(uiLang, "quit"), click: () => { quitting = true; app.quit(); } },
+  ]);
+}
+function createTray() {
+  if (isMac || tray) return;
+  // Linux without a display (server, automated tests): GTK cannot create an icon
+  if (process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return;
+  tray = new Tray(trayIcon(false));
+  tray.setToolTip("Pticha " + app.getVersion());
+  tray.setContextMenu(trayMenu());
+  tray.on("click", showWindow);           // Windows: a click on the icon reopens the window
+}
+function setTrayUnread(count) {
+  if (!tray) return;
+  tray.setImage(trayIcon(count > 0));
+  tray.setToolTip(`Pticha ${app.getVersion()}` + (count ? ` — ${mainText(uiLang, "unread", count)}` : ""));
+}
+/** First time in the background: explain where Pticha went (only once). */
+function hiddenNotice() {
+  const flag = path.join(app.getPath("userData"), "tray-notice");
+  if (fs.existsSync(flag) || !Notification.isSupported()) return;
+  try { fs.writeFileSync(flag, "1"); } catch {}
+  new Notification({ title: mainText(uiLang, "activeTitle"), body: mainText(uiLang, tray ? "activeTray" : "activeNoTray") }).show();
+}
+
+// Start with the computer (option, off by default): Pticha starts minimised
+// in the notification area ("--hidden"). Windows / macOS: system setting; Linux: ~/.config/autostart.
+const startHidden = process.argv.includes("--hidden") || (isMac && app.getLoginItemSettings().wasOpenedAtLogin);
+const linuxAutostartFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath("home"), ".config"), "autostart", "pticha.desktop");
+// Real path of the executable (Windows portable version: the original executable; AppImage: the .AppImage file)
+const launcherPath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE || process.execPath;
+function getAutostart() {
+  if (process.platform === "linux") return fs.existsSync(linuxAutostartFile());
+  return app.getLoginItemSettings({ path: launcherPath(), args: ["--hidden"] }).openAtLogin;
+}
+const autostartFlag = () => path.join(app.getPath("userData"), "autostart");
+// Option enabled: the start-up entry is rewritten on each start (the executable may have moved, e.g. AppImage)
+function refreshAutostart() {
+  if (fs.existsSync(autostartFlag())) setAutostart(true);
+}
+function setAutostart(enabled) {
+  try { if (enabled) fs.writeFileSync(autostartFlag(), "1"); else fs.rmSync(autostartFlag(), { force: true }); } catch {}
+  if (process.platform === "linux") {
+    const f = linuxAutostartFile();
+    if (!enabled) { try { fs.unlinkSync(f); } catch {} return; }
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, autostartDesktopEntry(launcherPath()), { mode: 0o644 });
+    return;
+  }
+  app.setLoginItemSettings({ openAtLogin: enabled, path: launcherPath(), args: ["--hidden"] });
+}
+
+function createWindow() {
+  nativeTheme.themeSource = savedThemeMode();
+  win = new BrowserWindow({
+    // automatic start: minimised to the notification area (when it exists, otherwise a normal window)
+    show: !(startHidden && (tray || isMac)),
+    width: 1280,
+    height: 820,
+    minWidth: 820,
+    minHeight: 520,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e2227" : "#e4e6ea",
+    title: "Pticha",
+    ...(isMac ? {} : { icon: path.join(__dirname, "renderer", "icon.png") }),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
+      spellcheck: true,
+    },
+  });
+  win.loadURL("app://local/index.html");
+
+  // External links -> default browser
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isExternalUrl(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e, url) => {
+    if (!isTrustedFrameUrl(url)) { e.preventDefault(); if (isExternalUrl(url)) shell.openExternal(url); }
+  });
+  win.webContents.on("will-attach-webview", (e) => e.preventDefault());
+  // Right-click menu: copy / paste, spelling, links and images (the interface's own menus prevent this one)
+  win.webContents.on("context-menu", (e, params) => {
+    const items = contextMenuItems(params);
+    if (!items.length) return;
+    const wc = win.webContents;
+    const actions = {
+      suggest: (it) => wc.replaceMisspelling(it.word),
+      addToDictionary: (it) => wc.session.addWordToSpellCheckerDictionary(it.word),
+      copyLink: () => clipboard.writeText(params.linkURL),
+      copyImage: () => wc.copyImageAt(params.x, params.y),
+    };
+    Menu.buildFromTemplate(items.map((it) => it === "-" ? { type: "separator" } : {
+      label: it.id === "suggest" ? it.word : mainText(uiLang, it.id),
+      ...(it.role ? { role: it.role } : { click: () => actions[it.id](it) }),
+      ...(it.enabled === false ? { enabled: false } : {}),
+    })).popup({ window: win });
+  });
+  win.webContents.on("before-input-event", (e, input) => {
+    if (input.type === "keyDown" && (input.key === "F12" || (input.control && input.shift && input.key.toLowerCase() === "i")))
+      win.webContents.toggleDevTools();
+    if (input.type === "keyDown" && !isMac && input.control && input.key.toLowerCase() === "r") win.webContents.reload();
+  });
+  win.on("close", (e) => {
+    // macOS: closing the window hides it, the app stays in the Dock (standard behaviour)
+    if (isMac && !quitting) { e.preventDefault(); win.hide(); return; }
+    // Windows / Linux: the window goes to the notification area (unless turned off in preferences).
+    // Without a visible icon (some Linux desktops), starting Pticha again shows the window.
+    if (!quitting && closeToTray()) { e.preventDefault(); win.hide(); hiddenNotice(); return; }
+    // Windows / Linux: closing the window quits the app → save the sync cache first
+    // (otherwise everything was resynced at the next start: the window was already destroyed at "before-quit")
+    if (flushState !== "done") { e.preventDefault(); flushUi(() => win.close()); }
+  });
+}
+
+app.on("second-instance", showWindow);   // starting Pticha again shows the window (even when in the notification area)
+
+app.whenReady().then(() => {
+  if (process.platform === "win32") app.setAppUserModelId("io.github.piquebou.pticha");
+  const root = path.join(__dirname, "renderer");
+  protocol.handle("app", (req) => {
+    const file = resolveAppPath(root, req.url);
+    if (!file) return new Response("Forbidden", { status: 403 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+
+  // Permissions: only what Pticha needs (notifications, clipboard, video full screen)
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(isAllowedPermission(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => isAllowedPermission(permission));
+
+  // Internal messages are only accepted when they come from the Pticha window
+  // (URL.origin is "null" for a custom protocol: so we compare the exact prefix)
+  const trusted = (e) => isTrustedFrameUrl(e.senderFrame?.url) && e.senderFrame === e.sender.mainFrame;
+  const handle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error("origin refused"); return fn(e, ...a); });
+  const on = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (trusted(e)) fn(e, ...a); });
+
+  on("unread", (_e, count) => {
+    count = clampBadge(count);
+    if (process.platform === "darwin") app.dock.setBadge(count ? String(count) : "");
+    else app.setBadgeCount(count);
+    setTrayUnread(count);
+    if (count && win && !win.isFocused()) {
+      if (isMac) app.dock.bounce("informational");
+      else win.flashFrame(true);
+    }
+  });
+  // Authentication return on a local address (RFC 8252) — used by native OIDC and SSO.
+  // 1) loopback-start: opens a 127.0.0.1 server on a free port and returns the return address
+  // 2) open-external : opens the identity provider page in the system browser
+  // 3) loopback-wait : waits for the redirect and returns its parameters (code, state, loginToken…)
+  let loop = null;
+  const closeLoop = (result) => {
+    if (!loop) return;
+    const l = loop; loop = null;
+    clearTimeout(l.timer);
+    l.server.close();
+    l.resolve(result);
+  };
+  handle("loopback-start", (_e, pathname) => new Promise((resolve, reject) => {
+    if (!isValidLoopbackPath(pathname)) return reject(new Error("path refused"));
+    closeLoop(null);
+    let waitResolve;
+    const waitPromise = new Promise((r) => (waitResolve = r));
+    const server = http.createServer((req, res) => {
+      const u = new URL(req.url, "http://127.0.0.1");
+      if (u.pathname !== pathname) { res.writeHead(404); return res.end(); }
+      const params = Object.fromEntries(u.searchParams);
+      const ok = !params.error && (params.code || params.loginToken);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(`<!doctype html><meta charset="utf-8"><title>Pticha</title><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#30323c"><div style="text-align:center"><h2>${mainText(uiLang, ok ? "authOk" : "authFail")}</h2><p>${mainText(uiLang, "authBack")}</p></div>`);
+      closeLoop(params);
+      if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    });
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      loop = { server, resolve: waitResolve, wait: waitPromise, timer: setTimeout(() => closeLoop(null), 15 * 60 * 1000) };
+      resolve(`http://127.0.0.1:${server.address().port}${pathname}`);
+    });
+  }));
+  handle("loopback-wait", () => (loop ? loop.wait : null));
+  on("loopback-cancel", () => closeLoop(null));
+  handle("open-external", (_e, url) => {
+    if (!isExternalUrl(url)) throw new Error("URL refused");
+    return shell.openExternal(url);
+  });
+  // Local encryption key (media cache, Matrix key database): 256 random bits,
+  // stored encrypted by the operating system (DPAPI / macOS Keychain / Linux secret service).
+  // If the system provides no real protection, no key is given: the disk cache is disabled.
+  handle("local-key", (_e, name) => {
+    if (!isValidKeyName(name)) throw new Error("invalid key name");
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    if (process.platform === "linux" && safeStorage.getSelectedStorageBackend?.() === "basic_text") return null;
+    const file = path.join(app.getPath("userData"), name + ".key");
+    try {
+      if (fs.existsSync(file)) return safeStorage.decryptString(fs.readFileSync(file));
+      const key = crypto.randomBytes(32).toString("base64");
+      fs.writeFileSync(file, safeStorage.encryptString(key), { mode: 0o600 });
+      return key;
+    } catch (e) {
+      console.error("local key", e);
+      return null;
+    }
+  });
+  on("focus", showWindow);
+  handle("app-version", () => app.getVersion());
+  on("set-language", (_e, l) => {
+    if (!isValidLanguage(l) || l === uiLang) return;
+    uiLang = l;
+    try { fs.writeFileSync(langFile(), l); } catch {}
+    tray?.setContextMenu(trayMenu());
+    buildMenu();
+  });
+  handle("get-autostart", () => { try { return getAutostart(); } catch { return false; } });
+  handle("set-autostart", (_e, enabled) => {
+    if (typeof enabled !== "boolean") throw new Error("invalid value");
+    setAutostart(enabled);
+    return getAutostart();
+  });
+  on("set-close-to-tray", (_e, enabled) => {
+    if (typeof enabled !== "boolean") return;
+    try { fs.writeFileSync(closeToTrayFile(), enabled ? "1" : "0"); } catch {}
+  });
+  on("set-theme", (_e, mode) => {
+    if (!isValidThemeMode(mode)) return;
+    nativeTheme.themeSource = mode;
+    win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1e2227" : "#e4e6ea");
+    try { fs.writeFileSync(themeFile(), mode); } catch {}
+  });
+
+  buildMenu();
+  app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: app.getVersion() });
+  try { refreshAutostart(); } catch (e) { console.error("automatic start", e); }
+  try { createTray(); } catch (e) { console.error("notification area unavailable", e); }
+  createWindow();
+});
+
+app.on("activate", showWindow);
+// On exit: let the interface save its sync cache and drafts (2 s at most),
+// whether quitting from the menu / Cmd+Q (before-quit) or by closing the window (close)
+let flushState = "";          // "" | "pending" | "done"
+function flushUi(then) {
+  if (flushState === "done" || !win || win.isDestroyed()) { flushState = "done"; return then(); }
+  if (flushState === "pending") return;
+  flushState = "pending";
+  const done = () => { clearTimeout(t); ipcMain.removeListener("flushed", done); flushState = "done"; then(); };
+  const t = setTimeout(done, 2000);
+  ipcMain.once("flushed", done);
+  win.webContents.send("flush");
+}
+app.on("before-quit", (e) => {
+  quitting = true;
+  if (flushState === "done" || !win || win.isDestroyed()) return;
+  e.preventDefault();
+  flushUi(() => app.quit());
+});
+app.on("window-all-closed", () => { if (!isMac) app.quit(); });

@@ -1,0 +1,34 @@
+#!/bin/sh
+# Pticha — mandatory checks before every commit
+# (installed automatically by "npm install"; can be bypassed with --no-verify, but CI runs everything again)
+set -e
+
+echo "▶ Checking added files (keys, certificates, secrets)…"
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if echo "$staged" | grep -Eiq '(^|/)(id_rsa|id_ed25519|id_ecdsa)[^/]*$|\.(pem|key|p12|pfx)$|(^|/)\.env(\.|$)'; then
+  echo "✖ Sensitive file in the commit:" >&2
+  echo "$staged" | grep -Ei '(^|/)(id_rsa|id_ed25519|id_ecdsa)[^/]*$|\.(pem|key|p12|pfx)$|(^|/)\.env(\.|$)' >&2
+  exit 1
+fi
+if git diff --cached -U0 | grep -Eq '^\+.*(BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|syt_[A-Za-z0-9]{20})'; then
+  echo "✖ Secret detected in the changes (private key or token)." >&2
+  exit 1
+fi
+
+echo "▶ Security audit: npm packages and GitHub Actions in the OSV database (malicious packages, vulnerabilities)…"
+# Mandatory on every commit: a vulnerability can be published at any time, even without dependency changes
+npm run --silent audit:deps
+
+echo "▶ Functional, security and regression tests (with coverage thresholds)…"
+npm run --silent test:coverage
+
+if [ -n "$PTICHA_E2E_SECRET" ]; then
+  echo "▶ End-to-end tests (real application + test Matrix server)…"
+  npm run --silent test:e2e
+elif [ "$PTICHA_E2E_REQUIRED" = "1" ]; then
+  echo "✖ PTICHA_E2E_REQUIRED=1 but no test server is configured (see \"npm run e2e:server\")." >&2
+  exit 1
+else
+  echo "ℹ End-to-end tests not run: no test server configured (\"npm run e2e:server\"). They remain mandatory in CI."
+fi
+echo "✔ Checks passed"

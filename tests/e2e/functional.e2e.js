@@ -1,0 +1,88 @@
+// End-to-end functional tests: the real application against a real Matrix server
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { launch, login, fx, roomItem, accountData } from "./helpers.js";
+
+let s;
+beforeAll(async () => { s = await launch(); await login(s.page, fx().users.alice); });
+afterAll(async () => { await s?.close(); s?.cleanup(); });
+
+const composer = "#composer-area textarea";
+const lastBody = () => s.page.locator("#timeline .m-body").last();
+
+describe("sign-in and conversation list", () => {
+  it("signs the user in and shows their rooms", async () => {
+    expect(await s.page.textContent("#home-server")).toContain(fx().users.alice.userId);
+    expect(await roomItem(s.page, `team-${fx().run}`).count()).toBe(1);
+  });
+});
+
+describe("messages", () => {
+  beforeAll(async () => { await roomItem(s.page, `team-${fx().run}`).click(); await s.page.waitForSelector(composer); });
+
+  it("formatting: *bold*, _italic_, ~strikethrough~, `code`", async () => {
+    await s.page.fill(composer, "Test *bold* _italic_ ~struck~ `code`");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => lastBody().innerHTML(), { timeout: 15000 }).toContain("<strong>bold</strong>");
+    const html = await lastBody().innerHTML();
+    expect(html).toContain("<em>italic</em>");
+    expect(html).toContain("<del>struck</del>");
+    expect(html).toContain("<code>code</code>");
+  });
+
+  it("code block with syntax highlighting and Copy button", async () => {
+    await s.page.fill(composer, "```js\nconst greet = (n) => `Hello ${n}`;\n```");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => s.page.locator("#timeline pre code.hljs").count(), { timeout: 15000 }).toBeGreaterThan(0);
+    expect(await s.page.locator("#timeline pre .hljs-keyword").count()).toBeGreaterThan(0);
+    expect(await s.page.locator("#timeline pre .copy-code").count()).toBeGreaterThan(0);
+  });
+
+  it("mention through autocompletion: pill to the user", async () => {
+    const bob = fx().users.bob;
+    await s.page.fill(composer, "");
+    await s.page.type(composer, "Hi @" + bob.name.slice(0, 6));
+    await s.page.waitForSelector("#popover:not(.hidden)");
+    await s.page.keyboard.press("Enter");
+    await s.page.type(composer, "did you see?");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => s.page.locator("#timeline a.pill").last().getAttribute("data-mx"), { timeout: 15000 }).toBe(bob.userId);
+  });
+
+  it("thread: reply, \"1 reply\" summary and thread list", async () => {
+    const root = s.page.locator("#timeline .msg[data-id]").last();
+    await root.hover();
+    await root.locator('.m-toolbar button[title="Reply in thread"]').click();
+    await s.page.fill("#contextbar textarea", "Reply in the thread");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => s.page.textContent("#timeline"), { timeout: 15000 }).toContain("1 reply");
+    await s.page.click("#tb-threads");
+    await expect.poll(() => s.page.locator(".thread-row").count(), { timeout: 15000 }).toBeGreaterThan(0);
+  });
+
+  it("reaction on a message", async () => {
+    await s.page.click("#cb-close").catch(() => {});
+    const msg = s.page.locator("#timeline .msg:not(.system)[data-id]").last();
+    await msg.hover();
+    await msg.locator('.m-toolbar button[title="Add a reaction"]').click();
+    // every emoji column is visible: no horizontal scrollbar
+    const grid = await s.page.locator(".emoji-grid").evaluate((g) => ({ sw: g.scrollWidth, cw: g.clientWidth }));
+    expect(grid.sw).toBeLessThanOrEqual(grid.cw);
+    await s.page.click(".emoji-grid button >> nth=0");
+    await expect.poll(() => s.page.locator("#timeline .reaction.mine").count(), { timeout: 15000 }).toBeGreaterThan(0);
+  });
+});
+
+describe("appearance", () => {
+  it("the dark theme applies and is saved in the Matrix profile", async () => {
+    await s.page.click("#nb-me");
+    await s.page.click("#ctxmenu >> text=Switch to dark theme");
+    expect(await s.page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+    await expect.poll(async () => (await accountData(fx().users.alice, "io.github.piquebou.pticha.theme"))?.mode, { timeout: 15000 }).toBe("dark");
+  });
+});
+
+describe("stability", () => {
+  it("no JavaScript error during the run", () => {
+    expect(s.errors).toEqual([]);
+  });
+});

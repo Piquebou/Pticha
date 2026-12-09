@@ -1,0 +1,23 @@
+/* Syntax highlighting (Pticha light theme) */
+.hljs-comment,.hljs-quote{color:#6d7279;font-style:italic}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-type,.hljs-doctag{color:#b029c0}
+.hljs-string,.hljs-regexp,.hljs-addition,.hljs-attribute,.hljs-meta .hljs-string{color:#19816c}
+.hljs-number,.hljs-symbol,.hljs-bullet,.hljs-variable,.hljs-template-variable,.hljs-link{color:#b67112}
+.hljs-title,.hljs-section,.hljs-title.function_,.hljs-selector-id{color:#1143ca}
+.hljs-built_in,.hljs-class .hljs-title,.hljs-title.class_{color:#164198}
+.hljs-attr,.hljs-name,.hljs-tag,.hljs-selector-class,.hljs-property{color:#cc1514}
+.hljs-meta,.hljs-meta .hljs-keyword{color:#887206}
+.hljs-deletion{color:#cc1514;background:#feeaea}
+.hljs-addition{background:#e6faf6}
+.hljs-emphasis{font-style:italic}.hljs-strong{font-weight:700}
+/* dark theme */
+:root[data-theme="dark"] .hljs-comment,:root[data-theme="dark"] .hljs-quote{color:#8b949e}
+:root[data-theme="dark"] .hljs-keyword,:root[data-theme="dark"] .hljs-selector-tag,:root[data-theme="dark"] .hljs-literal,:root[data-theme="dark"] .hljs-type,:root[data-theme="dark"] .hljs-doctag{color:#d2a8ff}
+:root[data-theme="dark"] .hljs-string,:root[data-theme="dark"] .hljs-regexp,:root[data-theme="dark"] .hljs-attribute{color:#7ee2b8}
+:root[data-theme="dark"] .hljs-number,:root[data-theme="dark"] .hljs-symbol,:root[data-theme="dark"] .hljs-bullet,:root[data-theme="dark"] .hljs-variable,:root[data-theme="dark"] .hljs-template-variable,:root[data-theme="dark"] .hljs-link{color:#ffb77c}
+:root[data-theme="dark"] .hljs-title,:root[data-theme="dark"] .hljs-section,:root[data-theme="dark"] .hljs-title.function_,:root[data-theme="dark"] .hljs-selector-id{color:#79b8ff}
+:root[data-theme="dark"] .hljs-built_in,:root[data-theme="dark"] .hljs-class .hljs-title,:root[data-theme="dark"] .hljs-title.class_{color:#9ecbff}
+:root[data-theme="dark"] .hljs-attr,:root[data-theme="dark"] .hljs-name,:root[data-theme="dark"] .hljs-tag,:root[data-theme="dark"] .hljs-selector-class,:root[data-theme="dark"] .hljs-property{color:#ff9aa8}
+:root[data-theme="dark"] .hljs-meta,:root[data-theme="dark"] .hljs-meta .hljs-keyword{color:#e3c27a}
+:root[data-theme="dark"] .hljs-deletion{color:#ff9aa8;background:rgba(240,71,94,.16)}
+:root[data-theme="dark"] .hljs-addition{color:#7ee2b8;background:rgba(63,184,138,.16)}

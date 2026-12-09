@@ -1,0 +1,11 @@
+{
+  "_readme": "Temporarily accepted vulnerabilities, as a last resort only (the rule is to fix). Each exception must be justified and expire (YYYY-MM-DD). Malicious packages (MAL-…) can never be accepted.",
+  "exceptions": [
+    {
+      "id": "GHSA-c6wh-w8c3-cv3g",
+      "package": "glob",
+      "reason": "glob 7.2.3 is only used by build tools (@electron/asar 3 via electron-builder, rimraf 2 via electron-winstaller), never shipped in the application. The fix only exists from glob 14.0.6, whose API is incompatible with these tools, and npm cannot override them with a local compatibility package. The vulnerable path (absolute ignore pattern with braces in root/cwd) is not used. Remove as soon as electron-builder ships a fixed @electron/asar.",
+      "expires": "2027-01-15"
+    }
+  ]
+}

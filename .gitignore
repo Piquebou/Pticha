@@ -1,0 +1,22 @@
+# Keys, secrets, local configuration — never publish
+id_ed25519*
+id_rsa*
+*.key
+*.pem
+*.p12
+*.pfx
+.env
+.env.*
+
+# Dependencies and build output
+node_modules/
+dist/
+renderer/app.bundle.js
+renderer/pkg/
+renderer/THIRD_PARTY_LICENSES.txt
+coverage/
+
+# Miscellaneous
+.DS_Store
+Thumbs.db
+*.log

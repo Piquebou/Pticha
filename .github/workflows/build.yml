@@ -1,0 +1,250 @@
+name: Build
+
+# Suited to the GitHub free plan (private repository: 2,000 min/month, Windows ×2 and macOS ×10; 500 MB of artifacts):
+# - push to main / pull request: audit + tests + E2E (Linux only, a few minutes)
+# - vX.Y.Z tag: in addition, Windows / macOS / Linux builds; each build uploads its installers
+#   straight to the (draft) Release, which does not count in the artifact quota; published at the end
+# - manual run (workflow_dispatch): builds for the 3 systems as a check, nothing kept
+# No artifact is stored. Third-party actions are pinned to an exact commit (supply chain).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    # (path filters do not apply to tags)
+    paths-ignore: ["**.md", "LICENSE", ".github/workflows/audit.yml"]
+  pull_request:
+  workflow_dispatch:
+
+# A new push on the same branch cancels the previous run of the same type (except for version tags);
+# a manual run and a push do not cancel each other
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Dependency audit (malicious packages and vulnerabilities)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      # Only reads package-lock.json: nothing is installed until the audit has passed
+      - name: OSV database (malicious packages, known vulnerabilities)
+        run: node scripts/audit-osv.mjs
+
+  tests:
+    name: Unit tests and coverage
+    needs: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dependencies
+        run: npm ci
+
+      - name: Tests (fail when coverage drops below the thresholds)
+        run: npm run test:coverage
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e "const t=require('./coverage/coverage-summary.json').total;const r=['Lines','lines'],b=['Branches','branches'],f=['Functions','functions'];console.log('| Metric | Coverage |\n|---|---|\n'+[r,b,f].map(([l,k])=>'| '+l+' | '+t[k].pct+' % |').join('\n'))" >> "$GITHUB_STEP_SUMMARY" || true
+      # (detailed report not kept: artifact quota; the summary above is enough, details can be generated locally)
+
+  e2e:
+    name: End-to-end tests (real application + Matrix server)
+    needs: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SYNAPSE_IMAGE: matrixdotorg/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
+      PTICHA_E2E_HS: http://127.0.0.1:8008
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dependencies
+        run: npm ci
+
+      - name: Test Matrix server (disposable Synapse)
+        run: |
+          mkdir -p "$RUNNER_TEMP/synapse"
+          docker run --rm -v "$RUNNER_TEMP/synapse:/data" -e SYNAPSE_SERVER_NAME=localhost -e SYNAPSE_REPORT_STATS=no "$SYNAPSE_IMAGE" generate
+          sudo sh -c "cat tests/e2e/synapse-tests.yaml >> '$RUNNER_TEMP/synapse/homeserver.yaml'"
+          docker run -d --name synapse -v "$RUNNER_TEMP/synapse:/data" -p 127.0.0.1:8008:8008 "$SYNAPSE_IMAGE"
+          for i in $(seq 1 90); do curl -fs http://127.0.0.1:8008/health && break; sleep 1; done
+          SECRET=$(sudo grep -oP 'registration_shared_secret: "\K[^"]+' "$RUNNER_TEMP/synapse/homeserver.yaml")
+          echo "::add-mask::$SECRET"
+          echo "PTICHA_E2E_SECRET=$SECRET" >> "$GITHUB_ENV"
+
+      - name: End-to-end tests
+        run: npm run test:e2e
+
+      - name: Server log (on failure)
+        if: failure()
+        run: docker logs synapse | tail -200
+
+  prepare-release:
+    name: Release (draft)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tests, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft Release (if missing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Pticha ${GITHUB_REF_NAME#v}" $PRERELEASE
+
+  build:
+    name: ${{ matrix.name }}
+    # Version tags and manual runs only (macOS / Windows builds are expensive in minutes)
+    needs: [tests, e2e, prepare-release]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.e2e.result == 'success' && needs.prepare-release.result != 'failure' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      PACKAGE_ARGS: ${{ matrix.args }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (.exe)
+            os: windows-latest
+            args: --win nsis portable zip --x64 --config.win.signAndEditExecutable=true
+          - name: Linux (.deb, .rpm)
+            os: ubuntu-latest
+            args: --linux deb rpm AppImage tar.gz --x64
+    # Steps shared with the macOS jobs below (YAML anchor)
+    steps: &package-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: RPM tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      - name: Dependencies
+        run: npm ci
+
+      - name: Interface build
+        run: npm run bundle
+
+      - name: Packages
+        # bash everywhere: PowerShell (Windows default) splits "--config.x.y=z" options
+        shell: bash
+        run: npx electron-builder $PACKAGE_ARGS --publish never
+        env:
+          # No signing certificate: do not look for one in the runner keychain
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      # The write token is only given to this step, after the build
+      - name: Upload the installers to the Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.zip dist/*.dmg dist/*.deb dist/*.rpm dist/*.AppImage dist/*.tar.gz)
+          [ ${#files[@]} -gt 0 ] || { echo "No installer produced" >&2; exit 1; }
+          ls -l "${files[@]}"
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+
+  # macOS: Apple Silicon runner first; GitHub sometimes has no arm64 machine available ("not acquired"
+  # after ~15 min, capacity constraints). There is no API to check hosted runner availability beforehand,
+  # so the build falls back to an Intel runner, which produces the same files (arm64 and x64).
+  build-mac:
+    name: macOS (.dmg)
+    needs: [tests, e2e, prepare-release]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.e2e.result == 'success' && needs.prepare-release.result != 'failure' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      # Ad hoc signature (no Apple certificate): requires disabling the "hardened runtime"
+      PACKAGE_ARGS: --mac dmg zip --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false
+    steps: *package-steps
+
+  build-mac-fallback:
+    name: macOS (.dmg, Intel runner fallback)
+    needs: [tests, e2e, prepare-release, build-mac]
+    if: ${{ !cancelled() && needs.build-mac.result != 'success' && needs.build-mac.result != 'skipped' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      PACKAGE_ARGS: --mac dmg zip --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false
+    steps: *package-steps
+
+  release:
+    name: Release
+    # Windows and Linux built, and macOS built on one of its two runners
+    needs: [build, build-mac, build-mac-fallback]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac-fallback.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Checksums computed on the files actually present in the Release
+      - name: SHA-256 checksums
+        run: |
+          mkdir installers && cd installers
+          gh release download "$GITHUB_REF_NAME" --pattern '*' --skip-existing
+          rm -f SHA256SUMS.txt
+          find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" ../SHA256SUMS.txt --clobber
+
+      - name: Publish
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false

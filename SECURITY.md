@@ -1,0 +1,44 @@
+# Security
+
+## Reporting a vulnerability
+
+Please **do not** open a public issue for a security vulnerability.
+Use GitHub private reporting: **Security → Report a vulnerability** tab of this repository.
+Include the Pticha version, the operating system and, if possible, the steps to reproduce.
+
+## Measures in place
+
+- **Electron**: context isolation, sandbox, no Node.js integration in the interface, no `webview`;
+  navigation limited to the internal `app://local` protocol; external links opened in the system browser
+- **Electron fuses**: no "Node" mode (`ELECTRON_RUN_AS_NODE`), no `NODE_OPTIONS` or inspection options,
+  application loaded only from the archive whose integrity is verified
+- **Permissions**: only notifications, clipboard writing and video full screen are granted
+  (camera, microphone, geolocation… refused)
+- **Internal messages**: the main process only accepts requests coming from the Pticha window,
+  with validated parameters
+- **Message content**: filtered HTML (DOMPurify), no remote image loaded, CSS classes limited to
+  syntax highlighting, strict content security policy (CSP)
+- **Authentication**: return on a local address (RFC 8252); OIDC with PKCE and a `state` parameter;
+  SSO with a random return path on every sign-in; warning for a server without HTTPS
+- **Encrypted local data** (key protected by DPAPI / macOS Keychain / Linux secret service):
+  session tokens, media cache, Matrix encryption key database, conversation list index
+  (names and previews, shown at start-up), drafts, scheduled messages and reminders; without system protection,
+  this data stays in memory and is never written in clear
+- **Search**: encrypted rooms are searched on the device only, in memory (nothing is sent to the server or written to disk)
+- Matrix **end-to-end encryption**; warning before forwarding an encrypted message to an unencrypted room
+- **Build**: locked dependencies (`package-lock.json`), GitHub Actions pinned to an exact commit
+- **Mandatory supply-chain audit** (OSV database), on every commit (hook), on every push before any
+  installation (CI) and every day: npm packages *and* GitHub Actions. **Every known vulnerability blocks, whatever
+  its severity**, as does a malicious package or an unpinned action; the rule is to fix (update, or a fixed
+  version forced through `overrides` in `package.json` when a dependency is slow to do so). A temporary exception
+  (`.osv-exceptions.json`, justified and dated) remains a last resort; never for a malicious package
+- **Mandatory security tests** (`pre-commit` hook and CI): malicious HTML filtering, Electron configuration
+  and CSP checked in the code, main-process checks, local encryption, no secrets in the repository,
+  and a booby-trapped message sent end to end in the real application
+
+## Known limitations
+
+- On Linux without a secret service (GNOME Keyring, KWallet), the local key cannot be protected:
+  Pticha then writes no media to disk, but session tokens stay stored without encryption.
+- The sync cache (room list, message text of unencrypted rooms) is not encrypted.
+- The executables are not signed with a publisher certificate.

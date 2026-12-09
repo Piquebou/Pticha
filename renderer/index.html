@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' app: blob: data: https: http:; media-src 'self' blob: https: http:; connect-src 'self' app: blob: https: http: wss: ws:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'self' blob:;">
+<title>Pticha</title>
+<link rel="stylesheet" href="hljs.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- ================= SIGN-IN ================= -->
+<div id="login" class="login hidden" role="main" aria-label="Sign in">
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="login-logo"><img src="icon.png" alt=""><span>Pticha</span></div>
+    <label>Server
+      <input id="l-hs" type="text" placeholder="matrix.example.com" required>
+    </label>
+    <div id="l-sso-box" class="sso-box hidden"></div>
+    <div id="l-sep" class="login-sep hidden"><span>or</span></div>
+    <div id="l-pw-box">
+      <label>Username or address
+        <input id="l-user" type="text" placeholder="alice or @alice:example.com" autocomplete="username">
+      </label>
+      <label>Password
+        <input id="l-pass" type="password" autocomplete="current-password">
+      </label>
+      <button type="submit" class="btn primary block" id="l-submit">Sign in</button>
+    </div>
+    <div id="l-error" class="error hidden"></div>
+    <button type="button" class="btn secondary block hidden" id="l-cancel">Cancel</button>
+    <div id="l-wait" class="login-wait hidden">
+      <p>Finish signing in in your browser…</p>
+      <button type="button" class="btn secondary block" id="l-sso-cancel">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<!-- ================= APPLICATION ================= -->
+<div id="app" class="app hidden">
+  <nav class="navbar" aria-label="Main navigation">
+    <div class="nb-group">
+      <button class="nb-btn" id="nb-home" title="Home" data-icon="home"></button>
+      <button class="nb-btn" id="nb-directory" title="Directory" data-icon="directory"></button>
+      <button class="nb-btn" id="nb-display" title="Display" data-icon="sort"></button>
+      <button class="nb-btn" id="nb-create" title="Create" data-icon="create"></button>
+    </div>
+    <div class="nb-center">
+      <div class="nb-search" id="nb-search">
+        <span class="nb-search-icon" data-icon="search" data-size="18"></span>
+        <input id="nb-search-input" placeholder="Search rooms" aria-label="Search rooms and people" autocomplete="off" spellcheck="false">
+        <kbd id="nb-kbd">Ctrl+K</kbd>
+        <div class="nb-results hidden" id="nb-results"></div>
+      </div>
+      <div class="nb-group">
+        <button class="nb-btn sm" id="nb-back" title="Previous" data-icon="chevron-left"></button>
+        <button class="nb-btn sm" id="nb-fwd" title="Next" data-icon="chevron-right"></button>
+      </div>
+    </div>
+    <div class="nb-group right">
+      <button class="nb-btn" id="nb-prefs" title="Preferences" data-icon="settings"></button>
+      <button class="nb-me" id="nb-me" title="My account"><span class="avatar x28" id="me-avatar"></span><span class="bullet" id="me-status"></span></button>
+    </div>
+  </nav>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Conversations">
+      <div class="acc-filter hidden" id="acc-filter" role="tablist" aria-label="Accounts"></div>
+      <div class="sb-list" id="room-list" role="list" aria-label="Conversation list"></div>
+      <div class="sb-footer" id="sync-state" role="status">Connecting…</div>
+    </aside>
+
+    <main class="main" id="main">
+      <!-- Home -->
+      <section class="home" id="home">
+        <div class="home-head"><h1 id="home-title">Home</h1></div>
+        <div class="home-body">
+          <div class="home-hero">
+            <h2>Welcome, <span id="home-user"></span></h2>
+            <p id="home-server"></p>
+          </div>
+          <div class="home-cards">
+            <button class="home-card" data-act="create"><span data-icon="create" data-size="28"></span><b>Create a room</b><small>A discussion space for a team or a project.</small></button>
+            <button class="home-card" data-act="directory"><span data-icon="directory" data-size="28"></span><b>Directory</b><small>Browse and join public rooms.</small></button>
+            <button class="home-card" data-act="dm"><span data-icon="at" data-size="28"></span><b>Direct message</b><small>Write to one or more colleagues.</small></button>
+            <button class="home-card" data-act="crypto"><span data-icon="shield" data-size="28"></span><b>Security</b><small>Verify this device and recover the encrypted history.</small></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Room -->
+      <section class="room hidden" id="room">
+        <header class="room-header">
+          <span class="avatar x36" id="rh-avatar"></span>
+          <div class="rh-text">
+            <div class="rh-title"><span class="rh-icon" id="rh-icon"></span><h1 id="rh-name" class="rh-name"></h1><button class="rh-star" id="rh-star" title="Favourite" data-icon="star" data-size="18"></button><span class="rh-e2e hidden" id="rh-e2e" title="End-to-end encryption" data-icon="lock" data-size="14"></span><span class="rh-acc hidden" id="rh-acc"></span></div>
+            <div class="rh-topic" id="rh-topic"></div>
+          </div>
+          <div class="rh-tools">
+            <button class="tb-btn" id="tb-threads" title="Threads" data-icon="threads"></button>
+            <button class="tb-btn" id="tb-info" title="Room information" data-icon="info"></button>
+            <button class="tb-btn" id="tb-search" title="Search messages" data-icon="search"></button>
+            <button class="tb-btn" id="tb-mentions" title="Mentions" data-icon="at"></button>
+            <button class="tb-btn" id="tb-members" title="Members" data-icon="members"></button>
+            <button class="tb-btn" id="tb-more" title="Options" data-icon="kebab"></button>
+          </div>
+        </header>
+        <div class="room-body">
+          <div class="room-main">
+            <div class="timeline" id="timeline" role="log" aria-label="Messages" tabindex="0"></div>
+            <button class="jump hidden" id="jump-bottom"><span data-icon="arrow-down" data-size="16"></span>Jump to new messages</button>
+            <div class="composer-area" id="composer-area"></div>
+          </div>
+          <aside class="contextbar hidden" id="contextbar" aria-labelledby="cb-title">
+            <header><button class="tb-btn hidden" id="cb-back" title="Back" data-icon="chevron-left"></button><h2 id="cb-title" class="cb-title"></h2><button class="tb-btn" id="cb-close" title="Close" data-icon="close"></button></header>
+            <div class="cb-body" id="cb-body"></div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="popover" class="popover hidden"></div>
+<div id="emoji-picker" class="emoji-picker hidden"></div>
+<div id="gif-picker" class="gif-picker hidden"></div>
+<div id="modal-root"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div id="lightbox" class="lightbox hidden"><img id="lightbox-img" alt=""></div>
+<div id="ctxmenu" class="ctxmenu hidden" role="menu"></div>
+
+<script type="module" src="app.bundle.js"></script>
+</body>
+</html>

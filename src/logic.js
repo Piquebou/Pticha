@@ -1,0 +1,94 @@
+// Interface business rules (pure functions, unit-tested)
+
+/** Server reached without HTTPS outside the local machine: credentials and messages would travel in clear. */
+export function isInsecureServer(hs) {
+  let u;
+  try { u = new URL(hs); } catch { return false; }
+  return u.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+}
+
+/**
+ * Prepares the typed text before sending:
+ * - known `:code:` → emoji
+ * - `@all`, `@here` (team messaging habits) and `@room` → whole-room mention (`@room`)
+ */
+export function prepareOutgoing(text, shortcodes) {
+  text = text.replace(/:([a-z0-9_+-]+):/gi, (all, k) => shortcodes.get(k.toLowerCase()) || all);
+  let roomMention = false;
+  text = text.replace(/(^|\s)@(all|here|room)\b/g, (_, s) => { roomMention = true; return s + "@room"; });
+  return { text, roomMention };
+}
+
+/** Matrix identifier (@user, #room, !room) targeted by a matrix.to link, otherwise null. */
+export function matrixToTarget(href) {
+  if (typeof href !== "string") return null;
+  let h = href;
+  try { h = decodeURI(h); } catch {}
+  h = h.replace(/%40/gi, "@").replace(/%3A/gi, ":").replace(/%23/gi, "#").replace(/%21/gi, "!");
+  const m = h.match(/^https:\/\/matrix\.to\/#\/([@#!][^?/]+)/);
+  return m ? m[1] : null;
+}
+
+/** Account filter counter: total unread and whether there is a mention. */
+export function aggregateUnread(items) {
+  return items.reduce((n, u) => ({ total: n.total + (u.total || 0), hl: n.hl || (u.highlight || 0) > 0 }), { total: 0, hl: false });
+}
+
+/** Unread badge label ("@" for a mention, capped at 99+). */
+export function badgeLabel(total, mention = false) {
+  if (!total) return "";
+  return (mention ? "@" : "") + (total > 99 ? "99+" : String(total));
+}
+
+/** Account used for a shared room: the preferred account if it is a member, otherwise the first one. */
+export function chooseOwner(preferredId, memberIds) {
+  if (!memberIds.length) return null;
+  return memberIds.includes(preferredId) ? preferredId : memberIds[0];
+}
+
+/** Stripe gradient for one or more account colours (equal bands). */
+export function stripeGradient(colors) {
+  if (!colors.length) return "";
+  return `linear-gradient(${colors.map((c, i) => `${c} ${(i * 100) / colors.length}% ${((i + 1) * 100) / colors.length}%`).join(",")})`;
+}
+
+/** Full Matrix identifier from user input ("alice", "@alice", "@alice:server"). */
+export function normalizeUserId(input, domain) {
+  let u = String(input || "").trim();
+  if (!u) return "";
+  if (!u.startsWith("@")) u = "@" + u;
+  if (!u.includes(":")) u += ":" + domain;
+  return u;
+}
+
+/** Full room address from user input ("general", "#general", "!id:server"). */
+export function normalizeRoomAddress(input, domain) {
+  let r = String(input || "").trim();
+  if (!r) return "";
+  if (!/^[#!]/.test(r)) r = "#" + r;
+  if (!r.includes(":")) r += ":" + domain;
+  return r;
+}
+
+/**
+ * "Busy" status: no notification (neither window nor sound), except a direct mention or a direct message;
+ * badges and counters stay up to date.
+ */
+export function notificationsMuted(presence, { directMention = false, directMessage = false } = {}) {
+  return presence === "busy" && !directMention && !directMessage;
+}
+
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * Does the message mention this user directly (and not only @all / @room)?
+ * Matrix explicit mentions (m.mentions) when present; otherwise, older clients: identifier, matrix.to link or display name.
+ */
+export function isDirectMention(content, userId, displayName) {
+  if (!content || !userId) return false;
+  const m = content["m.mentions"];
+  if (m && typeof m === "object") return Array.isArray(m.user_ids) && m.user_ids.includes(userId);
+  const body = String(content.body || ""), html = String(content.formatted_body || "");
+  if (body.includes(userId) || html.includes(userId) || html.includes(encodeURIComponent(userId))) return true;
+  const name = String(displayName || "").trim();
+  return name.length > 1 && new RegExp(`(^|[^\\p{L}\\p{N}_])${escRe(name)}($|[^\\p{L}\\p{N}_])`, "iu").test(body);
+}

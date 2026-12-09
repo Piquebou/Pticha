@@ -1,0 +1,56 @@
+{
+  "fr": {
+    "open": "Ouvrir Pticha",
+    "quit": "Quitter",
+    "unread": {
+      "one": "{0} non lu",
+      "other": "{0} non lus"
+    },
+    "activeTitle": "Pticha reste actif",
+    "activeTray": "Pticha continue de recevoir vos messages dans la zone de notification. Clic droit sur son icône → Quitter pour le fermer.",
+    "activeNoTray": "Pticha continue de recevoir vos messages en arrière-plan. Relancez Pticha pour afficher sa fenêtre.",
+    "authOk": "Connexion réussie",
+    "authFail": "Connexion interrompue",
+    "authBack": "Vous pouvez fermer cet onglet et revenir dans Pticha.",
+    "view": "Présentation",
+    "about": "À propos de Pticha",
+    "hide": "Masquer Pticha",
+    "quitApp": "Quitter Pticha",
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "cut": "Couper",
+    "copy": "Copier",
+    "paste": "Coller",
+    "selectAll": "Tout sélectionner",
+    "copyLink": "Copier l'adresse du lien",
+    "copyImage": "Copier l'image",
+    "addToDictionary": "Ajouter au dictionnaire"
+  },
+  "es": {
+    "open": "Abrir Pticha",
+    "quit": "Salir",
+    "unread": {
+      "one": "{0} sin leer",
+      "other": "{0} sin leer"
+    },
+    "activeTitle": "Pticha sigue activo",
+    "activeTray": "Pticha sigue recibiendo tus mensajes en el área de notificación. Clic derecho en su icono → Salir para cerrarlo.",
+    "activeNoTray": "Pticha sigue recibiendo tus mensajes en segundo plano. Vuelve a abrir Pticha para mostrar su ventana.",
+    "authOk": "Sesión iniciada",
+    "authFail": "Inicio de sesión interrumpido",
+    "authBack": "Puedes cerrar esta pestaña y volver a Pticha.",
+    "view": "Ver",
+    "about": "Acerca de Pticha",
+    "hide": "Ocultar Pticha",
+    "quitApp": "Salir de Pticha",
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "cut": "Cortar",
+    "copy": "Copiar",
+    "paste": "Pegar",
+    "selectAll": "Seleccionar todo",
+    "copyLink": "Copiar dirección del enlace",
+    "copyImage": "Copiar imagen",
+    "addToDictionary": "Añadir al diccionario"
+  }
+}
