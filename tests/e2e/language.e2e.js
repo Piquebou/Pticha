@@ -53,7 +53,7 @@ describe("interface in the system language (Spanish)", () => {
     await s.page.waitForSelector("#app:not(.hidden)", { timeout: 30000 });
     await expect.poll(() => s.page.getAttribute("#nb-home", "title")).toBe(FR.Home);
     await expect.poll(() => { try { return readFileSync(join(s.dir, "language"), "utf8"); } catch { return ""; } }).toBe("fr");
-    expect(await roomItem(s.page, `team-${fx().run}`).count()).toBe(1);
+    await expect.poll(() => roomItem(s.page, `team-${fx().run}`).count(), { timeout: 30000 }).toBe(1);   // list shown again after the reload
   });
 
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
