@@ -144,11 +144,16 @@ jobs:
           - name: Windows (.exe)
             os: windows-latest
             args: --win nsis portable zip --x64 --config.win.signAndEditExecutable=true
+          - name: macOS (.dmg)
+            # Intel runner: produces the Apple Silicon and Intel files; GitHub's Apple Silicon runners are often
+            # unavailable (job "not acquired" after ~15 min), which made every release run fail
+            os: macos-15-intel
+            # Ad hoc signature (no Apple certificate): requires disabling the "hardened runtime"
+            args: --mac dmg zip --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false
           - name: Linux (.deb, .rpm)
             os: ubuntu-latest
             args: --linux deb rpm AppImage tar.gz --x64
-    # Steps shared with the macOS jobs below (YAML anchor)
-    steps: &package-steps
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -195,39 +200,10 @@ jobs:
           ls -l "${files[@]}"
           gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
 
-  # macOS: Apple Silicon runner first; GitHub sometimes has no arm64 machine available ("not acquired"
-  # after ~15 min, capacity constraints). There is no API to check hosted runner availability beforehand,
-  # so the build falls back to an Intel runner, which produces the same files (arm64 and x64).
-  build-mac:
-    name: macOS (.dmg)
-    needs: [tests, e2e, prepare-release]
-    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.e2e.result == 'success' && needs.prepare-release.result != 'failure' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
-    runs-on: macos-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    env:
-      # Ad hoc signature (no Apple certificate): requires disabling the "hardened runtime"
-      PACKAGE_ARGS: --mac dmg zip --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false
-    steps: *package-steps
-
-  build-mac-fallback:
-    name: macOS (.dmg, Intel runner fallback)
-    needs: [tests, e2e, prepare-release, build-mac]
-    if: ${{ !cancelled() && needs.build-mac.result != 'success' && needs.build-mac.result != 'skipped' }}
-    runs-on: macos-15-intel
-    timeout-minutes: 40
-    permissions:
-      contents: write
-    env:
-      PACKAGE_ARGS: --mac dmg zip --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false
-    steps: *package-steps
-
   release:
     name: Release
-    # Windows and Linux built, and macOS built on one of its two runners
-    needs: [build, build-mac, build-mac-fallback]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac-fallback.result == 'success') }}
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

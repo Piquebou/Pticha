@@ -283,9 +283,8 @@ CI is set up for the GitHub free plan:
 No artifact is stored (500 MB quota), documentation-only changes trigger nothing, and a new push cancels the
 running workflow on the same branch.
 
-GitHub sometimes has no macOS Apple Silicon machine available (the job is "not acquired" after about
-15 minutes). The macOS build then runs again automatically on an Intel macOS runner, which produces the same
-files; the release is published as soon as one of the two succeeds.
+macOS is built on an Intel runner, which produces both the Apple Silicon and Intel files (GitHub's Apple Silicon
+runners are often unavailable).
 
 ---
 

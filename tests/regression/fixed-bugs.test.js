@@ -86,19 +86,14 @@ describe("release publishing (CI)", () => {
   });
   it("free plan: macOS / Windows builds only for a version tag or a manual run", () => {
     expect(job("build")).toMatch(/startsWith\(github\.ref, 'refs\/tags\/v'\) \|\| github\.event_name == 'workflow_dispatch'/);
-    for (const j of ["audit", "tests", "e2e", "prepare-release", "build", "build-mac", "build-mac-fallback", "release"]) expect(job(j), j).toMatch(/timeout-minutes: \d+/);
+    for (const j of ["audit", "tests", "e2e", "prepare-release", "build", "release"]) expect(job(j), j).toMatch(/timeout-minutes: \d+/);
   });
-  it("no macOS arm64 machine available (job \"not acquired\"): macOS is built on an Intel runner instead, and the release waits for one of the two", () => {
-    expect(job("build")).not.toMatch(/macos/);
-    expect(job("build-mac")).toMatch(/runs-on: macos-latest/);
-    expect(job("build-mac")).toMatch(/steps: \*package-steps/);
-    const fallback = job("build-mac-fallback");
-    expect(fallback).toMatch(/runs-on: macos-15-intel/);
-    expect(fallback).toMatch(/needs\.build-mac\.result != 'success' && needs\.build-mac\.result != 'skipped'/);
-    expect(fallback).toMatch(/steps: \*package-steps/);
-    expect(job("build-mac").match(/PACKAGE_ARGS: (.+)/)[1]).toBe(fallback.match(/PACKAGE_ARGS: (.+)/)[1]);   // same files
-    expect(job("release")).toMatch(/needs\.build-mac\.result == 'success' \|\| needs\.build-mac-fallback\.result == 'success'/);
+  it("macOS built on an Intel runner (Apple Silicon runners often not acquired: every release run failed), both architectures", () => {
+    expect(job("build")).toMatch(/os: macos-15-intel/);
+    expect(job("build")).not.toMatch(/macos-latest/);
+    expect(job("build")).toMatch(/--mac dmg zip --arm64 --x64/);
   });
+
   it("installers uploaded to the Release, SHA-256 checksums computed on files only, then published", () => {
     expect(job("build")).toContain("gh release upload");
     expect(job("release")).toMatch(/find \. -maxdepth 1 -type f/);
