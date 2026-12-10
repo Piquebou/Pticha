@@ -8,6 +8,8 @@ afterAll(async () => { await s?.close(); s?.cleanup(); });
 
 const composer = "#composer-area textarea";
 const lastBody = () => s.page.locator("#timeline .m-body").last();
+// other test files write to the same room at the same time: target a given message, never "the last one"
+const msgWith = (text) => s.page.locator("#timeline .msg:not(.system)[data-id]").filter({ has: s.page.locator(".m-body", { hasText: text }) }).last();
 
 describe("sign-in and conversation list", () => {
   it("signs the user in and shows their rooms", async () => {
@@ -45,30 +47,31 @@ describe("messages", () => {
     await s.page.keyboard.press("Enter");
     await s.page.type(composer, "did you see?");
     await s.page.keyboard.press("Enter");
-    await expect.poll(() => s.page.locator("#timeline a.pill").last().getAttribute("data-mx"), { timeout: 15000 }).toBe(bob.userId);
+    await expect.poll(() => msgWith("did you see?").locator("a.pill").getAttribute("data-mx").catch(() => null), { timeout: 15000 }).toBe(bob.userId);
   });
 
   it("thread: reply, \"1 reply\" summary and thread list", async () => {
-    const root = s.page.locator("#timeline .msg[data-id]").last();
+    const root = msgWith("did you see?");
+    await expect.poll(() => root.getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
     await root.hover();
     await root.locator('.m-toolbar button[title="Reply in thread"]').click();
     await s.page.fill("#contextbar textarea", "Reply in the thread");
     await s.page.keyboard.press("Enter");
-    await expect.poll(() => s.page.textContent("#timeline"), { timeout: 15000 }).toContain("1 reply");
+    await expect.poll(() => root.textContent(), { timeout: 15000 }).toContain("1 reply");
     await s.page.click("#tb-threads");
     await expect.poll(() => s.page.locator(".thread-row").count(), { timeout: 15000 }).toBeGreaterThan(0);
   });
 
   it("reaction on a message", async () => {
     await s.page.click("#cb-close").catch(() => {});
-    const msg = s.page.locator("#timeline .msg:not(.system)[data-id]").last();
+    const msg = msgWith("did you see?");
     await msg.hover();
     await msg.locator('.m-toolbar button[title="Add a reaction"]').click();
     // every emoji column is visible: no horizontal scrollbar
     const grid = await s.page.locator(".emoji-grid").evaluate((g) => ({ sw: g.scrollWidth, cw: g.clientWidth }));
     expect(grid.sw).toBeLessThanOrEqual(grid.cw);
     await s.page.click(".emoji-grid button >> nth=0");
-    await expect.poll(() => s.page.locator("#timeline .reaction.mine").count(), { timeout: 15000 }).toBeGreaterThan(0);
+    await expect.poll(() => msg.locator(".reaction.mine").count(), { timeout: 15000 }).toBeGreaterThan(0);
   });
 });
 
