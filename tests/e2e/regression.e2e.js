@@ -80,6 +80,14 @@ describe("editing a message", () => {
 
 describe("editing a message several times", () => {
   const last = () => s.page.locator("#timeline .msg[data-id]").last();
+  /** Sends `text` and returns the final ID of that message (waits for it to be shown, then confirmed by the server). */
+  const sendAndGetId = async (text) => {
+    await s.page.fill(composer, text);
+    await s.page.keyboard.press("Enter");
+    const mine = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: text }) }).last();
+    await expect.poll(() => mine().getAttribute("data-id").catch(() => null), { timeout: 15000 }).toMatch(/^\$/);
+    return mine().getAttribute("data-id");
+  };
   const edit = async (text) => {
     await s.page.keyboard.press("ArrowUp");                                   // edit my last message
     await expect.poll(() => s.page.inputValue(composer)).not.toBe("");
@@ -88,10 +96,7 @@ describe("editing a message several times", () => {
   };
   it("the 2nd edit (↑ again) edits the original message, not the previous edit: the message was shown empty", async () => {
     await s.page.keyboard.press("Escape");
-    await s.page.fill(composer, "edit me");
-    await s.page.keyboard.press("Enter");
-    await expect.poll(() => last().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
-    const id = await last().getAttribute("data-id");
+    const id = await sendAndGetId("edit me");
     for (const text of ["edit me twice", "edit me three times"]) {
       await edit(text);
       await expect.poll(() => s.page.locator(`#timeline .msg[data-id="${id}"] .m-body`).textContent(), { timeout: 15000 }).toContain(text);
@@ -101,10 +106,7 @@ describe("editing a message several times", () => {
     await s.page.keyboard.press("Escape");
   });
   it("editing a message and sending it empty asks to delete it: cancel = still editing, confirm = deleted for everyone", async () => {
-    await s.page.fill(composer, "delete me by emptying");
-    await s.page.keyboard.press("Enter");
-    await expect.poll(() => last().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
-    const id = await last().getAttribute("data-id");
+    const id = await sendAndGetId("delete me by emptying");
     await s.page.keyboard.press("ArrowUp");
     await expect.poll(() => s.page.inputValue(composer)).toBe("delete me by emptying");
     await s.page.fill(composer, "");
@@ -127,9 +129,10 @@ describe("editing a message several times", () => {
     await s.page.keyboard.press("Enter");
     await s.page.type(composer, "please");
     await s.page.keyboard.press("Enter");
-    await expect.poll(() => last().locator("a.pill").getAttribute("data-mx").catch(() => null), { timeout: 15000 }).toBe(bob.userId);
-    await expect.poll(() => last().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);     // final ID (not the local echo)
-    const id = await last().getAttribute("data-id");
+    const ping = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: "please" }) }).last();
+    await expect.poll(() => ping().locator("a.pill").getAttribute("data-mx").catch(() => null), { timeout: 15000 }).toBe(bob.userId);
+    await expect.poll(() => ping().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);     // final ID (not the local echo)
+    const id = await ping().getAttribute("data-id");
     await s.page.keyboard.press("ArrowUp");
     await expect.poll(() => s.page.inputValue(composer)).toContain("please");
     await s.page.fill(composer, (await s.page.inputValue(composer)).replace("please", "please, edited"));
