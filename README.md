@@ -106,8 +106,8 @@ Installers are published in the [Releases](../../releases):
 |---|---|
 | Windows | `pticha-<version>-setup.exe` (installer), `pticha-<version>-portable.exe` (no installation) |
 | macOS | `pticha-<version>-arm64.dmg` (Apple Silicon), `pticha-<version>-x64.dmg` (Intel) |
-| Linux (Debian, Ubuntu…) | `pticha_<version>_amd64.deb` |
-| Linux (Fedora, RHEL, openSUSE…) | `pticha-<version>.x86_64.rpm` |
+| Linux (Debian, Ubuntu…) | `pticha-<version>-amd64.deb` |
+| Linux (Fedora, RHEL, openSUSE…) | `pticha-<version>-x86_64.rpm` |
 | Linux (any distribution) | `pticha-<version>-x86_64.AppImage` |
 
 **Windows deployment (silent installation)**: options of `pticha-<version>-setup.exe`:

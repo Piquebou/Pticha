@@ -93,6 +93,14 @@ describe("Windows installer", () => {
     expect(pkg.build.nsis.uninstallDisplayName).toBe("${productName}");
     expect(pkg.build.productName).toBe("pticha");
   });
+  it("installer file names: lowercase, words separated by \"-\" only (no \"_\")", () => {
+    const names = [];
+    const walk = (o) => { for (const [k, v] of Object.entries(o)) { if (k === "artifactName") names.push(v); else if (v && typeof v === "object" && !Array.isArray(v)) walk(v); } };
+    walk(pkg.build);
+    expect(names.length).toBeGreaterThanOrEqual(7);
+    for (const n of names) expect(n, n).toMatch(/^pticha-\$\{version\}(-[a-z0-9${}]+)*\.[A-Za-z.]+$/);
+    for (const n of names) expect(n, n).not.toContain("_");
+  });
 });
 
 describe("build pipeline (CI)", () => {

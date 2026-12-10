@@ -1,7 +1,7 @@
 {
   "name": "pticha",
   "productName": "pticha",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "pticha — Matrix team messaging client",
   "main": "main.js",
   "author": {
@@ -79,7 +79,7 @@
       "artifactName": "pticha-${version}-${arch}.AppImage"
     },
     "deb": {
-      "artifactName": "pticha_${version}_${arch}.deb"
+      "artifactName": "pticha-${version}-${arch}.deb"
     },
     "mac": {
       "target": [
@@ -108,7 +108,7 @@
     },
     "compression": "normal",
     "rpm": {
-      "artifactName": "pticha-${version}.${arch}.rpm"
+      "artifactName": "pticha-${version}-${arch}.rpm"
     },
     "publish": null,
     "electronFuses": {
