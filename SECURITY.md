@@ -4,7 +4,7 @@
 
 Please **do not** open a public issue for a security vulnerability.
 Use GitHub private reporting: **Security → Report a vulnerability** tab of this repository.
-Include the Pticha version, the operating system and, if possible, the steps to reproduce.
+Include the pticha version, the operating system and, if possible, the steps to reproduce.
 
 ## Measures in place
 
@@ -14,7 +14,7 @@ Include the Pticha version, the operating system and, if possible, the steps to 
   application loaded only from the archive whose integrity is verified
 - **Permissions**: only notifications, clipboard writing and video full screen are granted
   (camera, microphone, geolocation… refused)
-- **Internal messages**: the main process only accepts requests coming from the Pticha window,
+- **Internal messages**: the main process only accepts requests coming from the pticha window,
   with validated parameters
 - **Message content**: filtered HTML (DOMPurify), no remote image loaded, CSS classes limited to
   syntax highlighting, strict content security policy (CSP)
@@ -39,6 +39,6 @@ Include the Pticha version, the operating system and, if possible, the steps to 
 ## Known limitations
 
 - On Linux without a secret service (GNOME Keyring, KWallet), the local key cannot be protected:
-  Pticha then writes no media to disk, but session tokens stay stored without encryption.
+  pticha then writes no media to disk, but session tokens stay stored without encryption.
 - The sync cache (room list, message text of unencrypted rooms) is not encrypted.
 - The executables are not signed with a publisher certificate.

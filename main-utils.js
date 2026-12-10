@@ -49,7 +49,7 @@ function desktopExecQuote(arg) {
 }
 function autostartDesktopEntry(execPath) {
   if (typeof execPath !== "string" || !path.isAbsolute(execPath) || /[\r\n\0]/.test(execPath)) throw new Error("invalid executable path");
-  return ["[Desktop Entry]", "Type=Application", "Name=Pticha", "Comment=Matrix messaging",
+  return ["[Desktop Entry]", "Type=Application", "Name=pticha", "Comment=Matrix messaging",
     `Exec=${desktopExecQuote(execPath)} --hidden`, "Icon=pticha", "Terminal=false", "X-GNOME-Autostart-enabled=true", ""].join("\n");
 }
 
@@ -57,18 +57,18 @@ function autostartDesktopEntry(execPath) {
 // Main-process texts (tray menu, notification, sign-in return page, macOS menu). English here; translations in
 // locales/main.json. A value may be { one, other } (plural, {0} = count).
 const MAIN_TEXTS = {
-  en: { open: "Open Pticha", quit: "Quit", unread: { one: "{0} unread", other: "{0} unread" }, activeTitle: "Pticha is still running",
-    activeTray: "Pticha keeps receiving your messages in the notification area. Right-click its icon → Quit to close it.",
-    activeNoTray: "Pticha keeps receiving your messages in the background. Start Pticha again to show its window.",
-    authOk: "Signed in", authFail: "Sign-in interrupted", authBack: "You can close this tab and go back to Pticha.",
-    view: "View", about: "About Pticha", hide: "Hide Pticha", quitApp: "Quit Pticha",
+  en: { open: "Open pticha", quit: "Quit", unread: { one: "{0} unread", other: "{0} unread" }, activeTitle: "pticha is still running",
+    activeTray: "pticha keeps receiving your messages in the notification area. Right-click its icon → Quit to close it.",
+    activeNoTray: "pticha keeps receiving your messages in the background. Start pticha again to show its window.",
+    authOk: "Signed in", authFail: "Sign-in interrupted", authBack: "You can close this tab and go back to pticha.",
+    view: "View", about: "About pticha", hide: "Hide pticha", quitApp: "Quit pticha",
     undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", copyLink: "Copy link address",
     copyImage: "Copy image", addToDictionary: "Add to dictionary" },
   ...require("./locales/main.json"),
 };
 const isValidLanguage = (l) => l === "en" || l === "fr" || l === "es";
 
-const APP_NAME = "Pticha";
+const APP_NAME = "pticha";
 /**
  * Right-click menu (Electron offers none by default): entries for the clicked spot, as descriptors
  * { id, role?, word?, enabled? } or "-" (separator). Empty list = no menu (e.g. the interface shows its own).

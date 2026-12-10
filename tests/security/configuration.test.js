@@ -89,9 +89,9 @@ describe("Electron fuses (packaging)", () => {
 });
 
 describe("Windows installer", () => {
-  it("uninstall entry named \"Pticha\" only (not \"Pticha 1.0.x\")", () => {
+  it("uninstall entry named \"pticha\" only (not \"pticha 1.0.x\")", () => {
     expect(pkg.build.nsis.uninstallDisplayName).toBe("${productName}");
-    expect(pkg.build.productName).toBe("Pticha");
+    expect(pkg.build.productName).toBe("pticha");
   });
 });
 

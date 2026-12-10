@@ -1,5 +1,5 @@
 // Compliance: no interface colour is copied as is from a third-party product palette.
-// Pticha's palette is its own (derived and shifted); only the fingerprints of colours to avoid are stored here.
+// pticha's palette is its own (derived and shifted); only the fingerprints of colours to avoid are stored here.
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ const files = ["renderer/styles.css", "renderer/hljs.css", "renderer/index.html"
   ...readdirSync(join(root, "src")).filter((f) => f.endsWith(".js")).map((f) => "src/" + f)];
 const digest = (c) => createHash("sha256").update(c).digest("hex").slice(0, 16);
 
-describe("Pticha's own palette", () => {
+describe("pticha's own palette", () => {
   it("no colour identical to a third-party product palette (except pure white and black)", () => {
     const found = [];
     for (const f of files) {

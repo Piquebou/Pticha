@@ -1,4 +1,4 @@
-// Pticha configuration (editable before building)
+// pticha configuration (editable before building)
 export const CONFIG = {
   // Server suggested on the sign-in screen (e.g. "matrix.example.com"), empty = none
   defaultServer: "",

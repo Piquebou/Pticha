@@ -83,7 +83,7 @@ describe("internal message checks", () => {
 
 describe("start with the computer (Linux): autostart entry without command injection", () => {
   it("quoted executable, minimised start (--hidden)", () => {
-    expect(u.autostartDesktopEntry("/opt/Pticha/pticha")).toContain('Exec="/opt/Pticha/pticha" --hidden\n');
+    expect(u.autostartDesktopEntry("/opt/pticha/pticha")).toContain('Exec="/opt/pticha/pticha" --hidden\n');
   });
   it("special path characters escaped (Exec rules then string rules of the freedesktop specification)", () => {
     expect(u.desktopExecQuote('/home/a b/$(x)`y`"q')).toBe('"/home/a b/\\\\$(x)\\\\`y\\\\`\\\\"q"');

@@ -17,7 +17,7 @@ export const cachedMediaUrl = (mxc, size = 0) => resolved.get(mxc + "|" + size);
 
 async function fetchBlob(client, url, auth, retry = true) {
   // cache: "no-store": the browser HTTP cache would keep a plaintext copy on disk;
-  // Pticha uses its own encrypted cache instead (diskcache.js).
+  // pticha uses its own encrypted cache instead (diskcache.js).
   const r = await fetch(url, { cache: "no-store", headers: auth ? { Authorization: "Bearer " + client.getAccessToken() } : {} });
   if (r.status === 401 && auth && retry) {
     // Expired OIDC token: a request through the SDK triggers its refresh, then we retry

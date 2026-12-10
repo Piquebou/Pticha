@@ -1,6 +1,6 @@
-# Pticha
+# pticha
 
-**Pticha** is a team messaging client for the open [Matrix](https://matrix.org) protocol,
+**pticha** is a team messaging client for the open [Matrix](https://matrix.org) protocol,
 available on **Windows**, **macOS** and **Linux**.
 
 It is designed for everyday professional use: team rooms, direct messages, threads, file sharing,
@@ -64,7 +64,7 @@ The interface is available in **English**, **French** and **Spanish**.
   automatic WCAG 2.1 AA audit (axe-core) on every commit
 
 ### Application
-- **Notification area** (Windows, Linux): closing the window puts it next to the clock, Pticha stays connected
+- **Notification area** (Windows, Linux): closing the window puts it next to the clock, pticha stays connected
   (red dot when there are unread messages); click the icon to reopen it, right-click → *Quit*. Can be turned off
   in *Preferences*; **start with the computer** (option, minimised to the notification area)
 - **Instant start-up**: the conversation list shows at once (encrypted index of the last rendering),
@@ -87,13 +87,13 @@ The interface is available in **English**, **French** and **Spanish**.
   see [SECURITY.md](SECURITY.md), which also explains how to report a vulnerability
 
 ### Sign-in
-Pticha automatically detects what the server offers:
+pticha automatically detects what the server offers:
 - **Native Matrix OIDC** (delegated authentication, e.g. Matrix Authentication Service + Keycloak):
   dynamic client registration, PKCE, automatically refreshed tokens, revocation on sign-out
 - **SSO** through the Matrix server and an identity provider (OIDC, SAML, CAS)
 - User name and password
 
-The identity provider's sign-in page opens in the system browser, then Pticha takes over again
+The identity provider's sign-in page opens in the system browser, then pticha takes over again
 automatically (return on a local address, RFC 8252).
 
 ---
@@ -104,35 +104,35 @@ Installers are published in the [Releases](../../releases):
 
 | System | File |
 |---|---|
-| Windows | `Pticha-<version>-setup.exe` (installer), `Pticha-<version>-portable.exe` (no installation) |
-| macOS | `Pticha-<version>-arm64.dmg` (Apple Silicon), `Pticha-<version>-x64.dmg` (Intel) |
+| Windows | `pticha-<version>-setup.exe` (installer), `pticha-<version>-portable.exe` (no installation) |
+| macOS | `pticha-<version>-arm64.dmg` (Apple Silicon), `pticha-<version>-x64.dmg` (Intel) |
 | Linux (Debian, Ubuntu…) | `pticha_<version>_amd64.deb` |
 | Linux (Fedora, RHEL, openSUSE…) | `pticha-<version>.x86_64.rpm` |
-| Linux (any distribution) | `Pticha-<version>-x86_64.AppImage` |
+| Linux (any distribution) | `pticha-<version>-x86_64.AppImage` |
 
-**Windows deployment (silent installation)**: options of `Pticha-<version>-setup.exe`:
+**Windows deployment (silent installation)**: options of `pticha-<version>-setup.exe`:
 
 | Option | Effect |
 |---|---|
 | `/S`, `/silent`, `/SILENT`, `/verysilent` | installation without any window |
 | `/allusers` | installation for every user of the machine (administrator rights) |
 | `/currentuser` | installation for the current user (default) |
-| `/D=C:\Path\Pticha` | installation folder (always last) |
+| `/D=C:\Path\pticha` | installation folder (always last) |
 
 ```bat
-:: for every user (C:\Program Files\Pticha), from an administrator command prompt
-Pticha-<version>-setup.exe /silent /allusers
-"%ProgramFiles%\Pticha\Uninstall Pticha.exe" /silent
+:: for every user (C:\Program Files\pticha), from an administrator command prompt
+pticha-<version>-setup.exe /silent /allusers
+"%ProgramFiles%\pticha\Uninstall pticha.exe" /silent
 
-:: for the current user only (%LOCALAPPDATA%\Programs\Pticha), the default behaviour of /silent
-Pticha-<version>-setup.exe /silent
-"%LOCALAPPDATA%\Programs\Pticha\Uninstall Pticha.exe" /silent
+:: for the current user only (%LOCALAPPDATA%\Programs\pticha), the default behaviour of /silent
+pticha-<version>-setup.exe /silent
+"%LOCALAPPDATA%\Programs\pticha\Uninstall pticha.exe" /silent
 ```
 
 The files are not signed with a publisher certificate:
 - **Windows**: SmartScreen may show a warning → *More info* → *Run anyway*.
 - **macOS**: on first launch, right-click the application → *Open*. If macOS says the application is
-  damaged: `xattr -cr /Applications/Pticha.app`.
+  damaged: `xattr -cr /Applications/pticha.app`.
 
 ---
 
@@ -158,7 +158,7 @@ upstream_oauth2:
         displayname: { action: suggest, template: "{{ user.name }}" }
 ```
 
-Pticha registers itself with the MAS as a native client (return address
+pticha registers itself with the MAS as a native client (return address
 `http://127.0.0.1/pticha-oauth`, port chosen on each sign-in). No client-side setting is needed.
 
 ### SSO: Synapse `oidc_providers` + Keycloak
@@ -178,26 +178,26 @@ oidc_providers:
         localpart_template: "{{ user.preferred_username }}"
         display_name_template: "{{ user.name }}"
 
-# Skips the "Continue to your account" confirmation page for Pticha
+# Skips the "Continue to your account" confirmation page for pticha
 sso:
   client_whitelist: ["http://127.0.0.1:"]
 ```
 
 Redirect URL to allow in Keycloak: `https://matrix.example.com/_synapse/client/oidc/callback`.
 
-### Pticha settings
+### pticha settings
 
 Before building, `src/config.js` lets you define a server offered by default, the address presented to the
 authorization server when the client registers, or a fixed client ID when dynamic registration is disabled.
 
 ### Company GIF library
 
-Pticha uses no external GIF service: GIFs are **Matrix image packs** (MSC2545 format, also understood by
+pticha uses no external GIF service: GIFs are **Matrix image packs** (MSC2545 format, also understood by
 FluffyChat, Cinny or Nheko), stored on your server. There are three levels:
 
 - **Company library**: create a dedicated public room (e.g. `#gifs:example.com`), read-only for users;
   its managers add GIFs through the GIF button → *GIFs of this room*. Declare its address in `gifPackRooms`
-  (`src/config.js`): Pticha joins it automatically, hides it from the conversation list and offers its GIFs
+  (`src/config.js`): pticha joins it automatically, hides it from the conversation list and offers its GIFs
   to everyone.
 - **Room pack**: any room can have its own GIFs (for its members); anyone can enable it to use it in all
   their conversations.
@@ -290,7 +290,7 @@ runners are often unavailable).
 
 ## Licence
 
-Pticha is distributed under the **MIT licence** (see [LICENSE](LICENSE)).
+pticha is distributed under the **MIT licence** (see [LICENSE](LICENSE)).
 
 It relies on open-source software distributed under their own licences (MIT, Apache-2.0, BSD,
 MPL-2.0): matrix-js-sdk and matrix-sdk-crypto-wasm (The Matrix.org Foundation), Electron, DOMPurify,
@@ -298,5 +298,5 @@ highlight.js, and icon paths derived from Feather Icons. The full text of these 
 build time (`renderer/THIRD_PARTY_LICENSES.txt`) and can be read in the application
 (*Preferences → About*).
 
-"Matrix" is a trademark of The Matrix.org Foundation. Pticha is an independent project, not affiliated
+"Matrix" is a trademark of The Matrix.org Foundation. pticha is an independent project, not affiliated
 with The Matrix.org Foundation.

@@ -11,7 +11,7 @@ const spyNotifications = (page) => page.evaluate(() => {
 });
 
 
-describe("resume after quitting Pticha", () => {
+describe("resume after quitting pticha", () => {
   let s, profile;
   afterAll(async () => { await s?.close(); s?.cleanup(); });
 
@@ -23,7 +23,7 @@ describe("resume after quitting Pticha", () => {
     await s.page.waitForTimeout(1500);
     await quitLikeUser(s);
 
-    // message received while Pticha is closed
+    // message received while pticha is closed
     await sendAs(fx().users.bob, fx().rooms.general, { msgtype: "m.text", body: "received while closed" });
 
     s = await launch({ profile });

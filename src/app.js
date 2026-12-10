@@ -1,4 +1,4 @@
-// Pticha — Matrix messaging client
+// pticha — Matrix messaging client
 import { t as T, tp, tOr, locale, getLanguage, LANGUAGES, setLanguagePref } from "./i18n.js";
 import * as sdk from "matrix-js-sdk";
 import { CryptoEvent, VerificationPhase, VerificationRequestEvent, VerifierEvent, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sdk/lib/crypto-api/index.js";
@@ -73,7 +73,7 @@ function useAccount(acc) {
   renderMe();
 }
 const PLATFORM = window.desktop?.platform || "web";
-const DEVICE_NAME = T("Pticha (") + ({ win32: T("Windows"), darwin: "macOS", linux: T("Linux") }[PLATFORM] || PLATFORM) + ")";
+const DEVICE_NAME = T("pticha (") + ({ win32: T("Windows"), darwin: "macOS", linux: T("Linux") }[PLATFORM] || PLATFORM) + ")";
 const MOD = PLATFORM === "darwin" ? "⌘" : T("Ctrl");
 const isMod = (e) => (PLATFORM === "darwin" ? e.metaKey : e.ctrlKey);
 
@@ -315,7 +315,7 @@ async function oauthClientId(meta, hs, fresh = false) {
   if (CONFIG.oauthStaticClients?.[meta.issuer]) return CONFIG.oauthStaticClients[meta.issuer];
   if (!meta.registration_endpoint) throw new Error(T("The authorization server does not accept dynamic registration; set a fixed client ID in config.js."));
   const clientId = await sdk.OAuth2.registerClient(meta, {
-    client_name: T("Pticha"),
+    client_name: T("pticha"),
     client_uri: oauthClientUri(hs),
     application_type: "native",
     redirect_uris: ["http://127.0.0.1" + OAUTH_REDIRECT_PATH],
@@ -407,7 +407,7 @@ async function finishLogin(session) {
     // Same account already signed in: close the session that was just opened
     try { await sdk.createClient({ baseUrl: session.baseUrl, accessToken: session.accessToken }).logout(true); } catch {}
     showApp();
-    return toast(T("{0} is already signed in to Pticha.", session.userId));
+    return toast(T("{0} is already signed in to pticha.", session.userId));
   }
   const rec = newRecord();
   await deleteLocalStores(rec);
@@ -525,7 +525,7 @@ function renderSyncState() {
   s.className = "sb-footer" + (down.length ? " off" : "");
   s.innerHTML = down.length ? `<span class="dot"></span>Reconnexion : ${esc(down.map(accLabel).join(", "))}…`
     : multi() ? T("<span class=\"dot\"></span>{0} accounts connected", accounts.length) : T("<span class=\"dot\"></span>Connected to {0}", esc(accounts[0]?.client?.getDomain() || ""));
-  if (appVersion) s.insertAdjacentHTML("beforeend", `<span class="sb-version" title="Version de Pticha">v${esc(appVersion)}</span>`);
+  if (appVersion) s.insertAdjacentHTML("beforeend", `<span class="sb-version" title="Version de pticha">v${esc(appVersion)}</span>`);
 }
 
 function bindClientEvents(acc) {
@@ -583,7 +583,7 @@ function bindClientEvents(acc) {
     if (!room) return;
     scheduleRoomList();
     if (cur(room.roomId)) scheduleTimeline();
-    // no notification for messages caught up at start-up (received while Pticha was closed)
+    // no notification for messages caught up at start-up (received while pticha was closed)
     if (!toStart && data?.liveEvent && acc.caughtUp) maybeNotify(ev, room);
   });
   c.on(sdk.ThreadEvent.New, (thread) => { if (cur(thread.roomId)) scheduleTimeline(); });
@@ -872,7 +872,7 @@ function renderRoomListImpl() {
   // Total unread of every account (application badge, window title)
   const totalUnread = mergedRooms("all").reduce((n, { room }) => n + unreadInfo(room).total, 0);
   window.desktop?.setUnread(totalUnread);
-  document.title = totalUnread ? `(${totalUnread}) Pticha` : T("Pticha");
+  document.title = totalUnread ? `(${totalUnread}) pticha` : T("pticha");
   scheduleIndexSave();
 }
 
@@ -1371,7 +1371,7 @@ $("#nb-me").addEventListener("click", (e) => {
   ], { alignRight: true });
 });
 
-/** Account sheet: name and colour in Pticha, profile, security, sign-out. */
+/** Account sheet: name and colour in pticha, profile, security, sign-out. */
 async function accountModal(acc) {
   const u = acc.client.getUser(acc.me);
   const label = el("input", { value: acc.rec.label, placeholder: acc.client.getDomain() });
@@ -1384,7 +1384,7 @@ async function accountModal(acc) {
   const act = (fn) => () => { closeTopModal(); useAccount(acc); fn(); };
   const ok = await modal(T("Account"), [
     el("div", { class: "info-center" }, avatarEl(acc.me, u?.displayName || acc.me, u?.avatarUrl, 120), el("h3", {}, u?.displayName || acc.me), el("div", { class: "sub" }, acc.me)),
-    el("label", {}, T("Account name in Pticha"), label, el("div", { class: "hint" }, T("Shown on filters and colour markers (default: the server name)."))),
+    el("label", {}, T("Account name in pticha"), label, el("div", { class: "hint" }, T("Shown on filters and colour markers (default: the server name)."))),
     el("label", {}, T("Colour"), swatches),
     el("div", { class: "cb-actions" },
       el("button", { class: "btn secondary", onclick: act(profileModal) }, T("Profile")),
@@ -1446,7 +1446,7 @@ async function addScheduled(item) {
   scheduled.push({ id: crypto.randomUUID(), created: Date.now(), ...item });
   scheduled.sort((a, b) => a.at - b.at);
   await persistScheduled();
-  if (!(await sessionKey())) toast(T("Without system protection, this item will be lost when Pticha closes."), true);
+  if (!(await sessionKey())) toast(T("Without system protection, this item will be lost when pticha closes."), true);
 }
 async function removeScheduled(id) { scheduled = scheduled.filter((x) => x.id !== id); await persistScheduled(); }
 const accById = (id) => accounts.find((a) => a.rec.id === id) || accounts[0];
@@ -1457,7 +1457,7 @@ async function sendScheduled(it) {
   try { await acc.client.sendMessage(it.roomId, it.threadId ?? null, it.content); await removeScheduled(it.id); }
   catch (e) { toast(T("Could not send the scheduled message: ") + (e.data?.error || e.message), true); }
 }
-/** Reminder due: notification and message in Pticha. */
+/** Reminder due: notification and message in pticha. */
 function fireReminder(it) {
   const acc = accById(it.accId);
   const room = acc?.client?.getRoom(it.roomId);
@@ -1477,7 +1477,7 @@ async function scheduledTick() {
     if (latePrompted.has(it.id)) continue;
     latePrompted.add(it.id);
     const room = accById(it.accId)?.client?.getRoom(it.roomId);
-    modal(T("Scheduled message not sent"), [el("p", {}, T("This message was scheduled for {0}{1}, but Pticha was closed.", whenLabel(it.at), room ? T(" in “{0}”", roomName(room)) : "")),
+    modal(T("Scheduled message not sent"), [el("p", {}, T("This message was scheduled for {0}{1}, but pticha was closed.", whenLabel(it.at), room ? T(" in “{0}”", roomName(room)) : "")),
       el("blockquote", { class: "sched-preview" }, it.content.body.slice(0, 300))], [
       [T("Delete"), "secondary-danger", () => removeScheduled(it.id)],
       [T("Edit"), "secondary", () => editScheduled(it)],
@@ -1807,7 +1807,7 @@ function mentionsOf(content) {
     let id = matrixToTarget(a.getAttribute("href"));
     try { id = id && decodeURIComponent(id); } catch {}
     if (!id?.startsWith("@")) continue;
-    // "@Name" (Pticha) or "Name" (some other clients), as it appears in the text
+    // "@Name" (pticha) or "Name" (some other clients), as it appears in the text
     const t = a.textContent.replace(/^@/, ""), body = content.body || "";
     const name = body.includes("@" + t) ? "@" + t : t;
     if (t && body.includes(name)) out.set(name, id);
@@ -3633,9 +3633,9 @@ async function prefsModal() {
     accessibilitySection(),
     quietHoursSection(),
     autostartRow(),
-    ...(window.desktop?.platform === "darwin" ? [] : [row("closeToTray", T("Keep Pticha running when closed"),
-      T("Closing the window puts it in the notification area (bottom right on Windows); Pticha keeps receiving messages."))]),
-  ], [[T("About Pticha"), "secondary", () => { aboutModal(); return KEEP; }], [T("Close"), "primary", null]]);
+    ...(window.desktop?.platform === "darwin" ? [] : [row("closeToTray", T("Keep pticha running when closed"),
+      T("Closing the window puts it in the notification area (bottom right on Windows); pticha keeps receiving messages."))]),
+  ], [[T("About pticha"), "secondary", () => { aboutModal(); return KEEP; }], [T("Close"), "primary", null]]);
 }
 
 // ======================================================================
@@ -3692,14 +3692,14 @@ function languageRow() {
 /** Preferences: start with the computer (state read from the system, off by default). */
 function autostartRow() {
   if (!window.desktop?.getAutostart) return null;
-  const cb = el("input", { type: "checkbox", disabled: true, "aria-label": T("Start Pticha when the computer starts") });
+  const cb = el("input", { type: "checkbox", disabled: true, "aria-label": T("Start pticha when the computer starts") });
   window.desktop.getAutostart().then((v) => { cb.checked = !!v; cb.disabled = false; }).catch(() => {});
   cb.addEventListener("change", async () => {
     try { cb.checked = !!(await window.desktop.setAutostart(cb.checked)); }
     catch (e) { cb.checked = !cb.checked; toast(T("Could not change the setting: ") + e.message, true); }
   });
-  return el("label", { class: "toggle-row", style: { marginTop: 0 } }, el("div", {}, T("Start Pticha when the computer starts"),
-    el("small", {}, T("Pticha starts minimised in the notification area and receives your messages as soon as you log in."))), cb);
+  return el("label", { class: "toggle-row", style: { marginTop: 0 } }, el("div", {}, T("Start pticha when the computer starts"),
+    el("small", {}, T("pticha starts minimised in the notification area and receives your messages as soon as you log in."))), cb);
 }
 
 /** Preferences: scheduled "do not disturb" (automatic switch to "Busy"). */
@@ -3733,8 +3733,8 @@ function quietHoursSection() {
 async function aboutModal() {
   let lic = "";
   try { lic = await (await fetch("THIRD_PARTY_LICENSES.txt")).text(); } catch {}
-  modal(T("About Pticha"), [
-    el("div", { class: "info-center" }, el("img", { src: "icon.png", width: 72, height: 72, alt: "" }), el("h3", {}, T("Pticha")), el("div", { class: "sub about-version" }, T("Version ") + (appVersion || T("unknown"))), el("div", { class: "sub" }, T("Messaging client for the open Matrix protocol"))),
+  modal(T("About pticha"), [
+    el("div", { class: "info-center" }, el("img", { src: "icon.png", width: 72, height: 72, alt: "" }), el("h3", {}, T("pticha")), el("div", { class: "sub about-version" }, T("Version ") + (appVersion || T("unknown"))), el("div", { class: "sub" }, T("Messaging client for the open Matrix protocol"))),
     el("label", {}, T("Third-party licences")),
     el("pre", { style: { whiteSpace: "pre-wrap", fontSize: "11px", maxHeight: "40vh", overflow: "auto", background: "var(--bg-soft)", padding: "12px", borderRadius: "4px", fontFamily: "var(--mono)" } }, lic || T("Unavailable")),
   ], [[T("Close"), "primary", null]], { wide: true });
@@ -3772,8 +3772,8 @@ async function welcomeWizard(acc = activeAcc) {
   try { ready = !!(await c.getCrypto()?.isCrossSigningReady()); } catch {}
   const row = (a, b) => el("tr", {}, el("td", {}, a), el("td", {}, b));
   const pages = [
-    [T("Welcome to Pticha"), [
-      el("p", {}, T("Pticha is your team messaging app, built on the open Matrix protocol. If you come from another team messaging app, you will feel at home:")),
+    [T("Welcome to pticha"), [
+      el("p", {}, T("pticha is your team messaging app, built on the open Matrix protocol. If you come from another team messaging app, you will feel at home:")),
       el("table", { class: "welcome-map" }, el("tbody", {},
         row(T("Public channels"), el("span", {}, el("b", {}, T("Rooms")), T(" (public or private)"))),
         row(T("Private groups"), el("span", {}, el("b", {}, T("Rooms")), T(" (padlock: end-to-end encrypted)"))),
@@ -3792,7 +3792,7 @@ async function welcomeWizard(acc = activeAcc) {
       backup && ready ? null : el("button", { class: "btn secondary", onclick: () => securityModal() }, T("Set up now"))]],
     [T("Notifications and availability"), [
       el("p", {}, T("“Busy” status: only direct messages and mentions notify you. Scheduled do not disturb (evenings, weekends) is set in Preferences.")),
-      window.desktop?.platform === "darwin" ? null : el("p", {}, T("Closing the window puts Pticha next to the clock: you keep receiving your messages.")),
+      window.desktop?.platform === "darwin" ? null : el("p", {}, T("Closing the window puts pticha next to the clock: you keep receiving your messages.")),
       el("p", {}, T("You can see this guide again at any time: your account menu → “Welcome guide”.")),
       el("button", { class: "btn secondary", onclick: () => prefsModal() }, T("Open preferences"))]],
   ];

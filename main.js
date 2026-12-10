@@ -37,7 +37,7 @@ function savedThemeMode() {
 }
 
 // Notification area (Windows: bottom right; Linux: depends on the desktop) — macOS keeps the Dock icon.
-// Closing the window hides it: Pticha stays connected and keeps notifying; "Quit" from the icon.
+// Closing the window hides it: pticha stays connected and keeps notifying; "Quit" from the icon.
 const closeToTrayFile = () => path.join(app.getPath("userData"), "close-to-tray");
 function closeToTray() {
   try { return fs.readFileSync(closeToTrayFile(), "utf8").trim() !== "0"; } catch { return true; }   // on by default
@@ -57,7 +57,7 @@ function trayMenu() {
   return Menu.buildFromTemplate([
     { label: mainText(uiLang, "open"), click: showWindow },
     { type: "separator" },
-    { label: "Pticha " + app.getVersion(), enabled: false },
+    { label: "pticha " + app.getVersion(), enabled: false },
     { label: mainText(uiLang, "quit"), click: () => { quitting = true; app.quit(); } },
   ]);
 }
@@ -66,16 +66,16 @@ function createTray() {
   // Linux without a display (server, automated tests): GTK cannot create an icon
   if (process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return;
   tray = new Tray(trayIcon(false));
-  tray.setToolTip("Pticha " + app.getVersion());
+  tray.setToolTip("pticha " + app.getVersion());
   tray.setContextMenu(trayMenu());
   tray.on("click", showWindow);           // Windows: a click on the icon reopens the window
 }
 function setTrayUnread(count) {
   if (!tray) return;
   tray.setImage(trayIcon(count > 0));
-  tray.setToolTip(`Pticha ${app.getVersion()}` + (count ? ` — ${mainText(uiLang, "unread", count)}` : ""));
+  tray.setToolTip(`pticha ${app.getVersion()}` + (count ? ` — ${mainText(uiLang, "unread", count)}` : ""));
 }
-/** First time in the background: explain where Pticha went (only once). */
+/** First time in the background: explain where pticha went (only once). */
 function hiddenNotice() {
   const flag = path.join(app.getPath("userData"), "tray-notice");
   if (fs.existsSync(flag) || !Notification.isSupported()) return;
@@ -83,7 +83,7 @@ function hiddenNotice() {
   new Notification({ title: mainText(uiLang, "activeTitle"), body: mainText(uiLang, tray ? "activeTray" : "activeNoTray") }).show();
 }
 
-// Start with the computer (option, off by default): Pticha starts minimised
+// Start with the computer (option, off by default): pticha starts minimised
 // in the notification area ("--hidden"). Windows / macOS: system setting; Linux: ~/.config/autostart.
 const startHidden = process.argv.includes("--hidden") || (isMac && app.getLoginItemSettings().wasOpenedAtLogin);
 const linuxAutostartFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath("home"), ".config"), "autostart", "pticha.desktop");
@@ -120,7 +120,7 @@ function createWindow() {
     minWidth: 820,
     minHeight: 520,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e2227" : "#e4e6ea",
-    title: "Pticha",
+    title: "pticha",
     ...(isMac ? {} : { icon: path.join(__dirname, "renderer", "icon.png") }),
     autoHideMenuBar: true,
     webPreferences: {
@@ -169,7 +169,7 @@ function createWindow() {
     // macOS: closing the window hides it, the app stays in the Dock (standard behaviour)
     if (isMac && !quitting) { e.preventDefault(); win.hide(); return; }
     // Windows / Linux: the window goes to the notification area (unless turned off in preferences).
-    // Without a visible icon (some Linux desktops), starting Pticha again shows the window.
+    // Without a visible icon (some Linux desktops), starting pticha again shows the window.
     if (!quitting && closeToTray()) { e.preventDefault(); win.hide(); hiddenNotice(); return; }
     // Windows / Linux: closing the window quits the app → save the sync cache first
     // (otherwise everything was resynced at the next start: the window was already destroyed at "before-quit")
@@ -177,7 +177,7 @@ function createWindow() {
   });
 }
 
-app.on("second-instance", showWindow);   // starting Pticha again shows the window (even when in the notification area)
+app.on("second-instance", showWindow);   // starting pticha again shows the window (even when in the notification area)
 
 app.whenReady().then(() => {
   if (process.platform === "win32") app.setAppUserModelId("io.github.piquebou.pticha");
@@ -188,11 +188,11 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
 
-  // Permissions: only what Pticha needs (notifications, clipboard, video full screen)
+  // Permissions: only what pticha needs (notifications, clipboard, video full screen)
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(isAllowedPermission(permission)));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => isAllowedPermission(permission));
 
-  // Internal messages are only accepted when they come from the Pticha window
+  // Internal messages are only accepted when they come from the pticha window
   // (URL.origin is "null" for a custom protocol: so we compare the exact prefix)
   const trusted = (e) => isTrustedFrameUrl(e.senderFrame?.url) && e.senderFrame === e.sender.mainFrame;
   const handle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error("origin refused"); return fn(e, ...a); });
@@ -231,7 +231,7 @@ app.whenReady().then(() => {
       const params = Object.fromEntries(u.searchParams);
       const ok = !params.error && (params.code || params.loginToken);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-      res.end(`<!doctype html><meta charset="utf-8"><title>Pticha</title><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#30323c"><div style="text-align:center"><h2>${mainText(uiLang, ok ? "authOk" : "authFail")}</h2><p>${mainText(uiLang, "authBack")}</p></div>`);
+      res.end(`<!doctype html><meta charset="utf-8"><title>pticha</title><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#30323c"><div style="text-align:center"><h2>${mainText(uiLang, ok ? "authOk" : "authFail")}</h2><p>${mainText(uiLang, "authBack")}</p></div>`);
       closeLoop(params);
       if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     });

@@ -2,7 +2,7 @@
 // Storage (encrypted) and sending are done by the application.
 import { t as T, locale } from "./i18n.js";
 
-/** Delay after which a scheduled message is no longer sent automatically (Pticha was closed). */
+/** Delay after which a scheduled message is no longer sent automatically (pticha was closed). */
 export const LATE_MS = 10 * 60e3;
 
 const atHour = (d, h, m = 0) => { const x = new Date(d); x.setHours(h, m, 0, 0); return x; };

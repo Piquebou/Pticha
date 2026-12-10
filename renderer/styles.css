@@ -1,4 +1,4 @@
-/* Pticha — main stylesheet */
+/* pticha — main stylesheet */
 :root{
   --white:#fff; --g-50:#fafafb; --g-100:#f4f5f7; --g-150:#eeeef0; --g-200:#e4e6ea; --g-250:#d7dae0; --g-300:#cccdd0; --g-400:#9fa1a7; --g-500:#6d7279; --g-700:#30323c; --g-800:#1f2229;
   --primary:#1e55ec; --primary-hover:#1143ca; --primary-press:#164198; --primary-light:#e9effe; --primary-lighter:#d3e5fc;
@@ -575,7 +575,7 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 :root[data-density="compact"] .msg{padding-top:1px;padding-bottom:1px}
 :root[data-density="compact"] .msg:not(.seq){margin-top:4px}
 :root[data-density="compact"] .m-body{line-height:18px}
-/* reduced animations (Pticha or system setting) */
+/* reduced animations (pticha or system setting) */
 :root[data-motion="reduce"] *,:root[data-motion="reduce"] *::before,:root[data-motion="reduce"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 /* high contrast (light and dark) */

@@ -23,20 +23,20 @@ describe("version and notification area", () => {
     await s.page.waitForSelector(".modal", { state: "detached" });
   });
 
-  it("closing the window puts it in the notification area: Pticha keeps running", async () => {
+  it("closing the window puts it in the notification area: pticha keeps running", async () => {
     await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     await new Promise((r) => setTimeout(r, 1000));
     expect(s.app.process().exitCode).toBeNull();
     expect(await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([false]);
-    // starting Pticha again (second instance) or clicking the icon shows the window again: same path (showWindow)
+    // starting pticha again (second instance) or clicking the icon shows the window again: same path (showWindow)
     await s.app.evaluate(({ app }) => app.emit("second-instance"));
     await expect.poll(() => s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);
   });
 
-  it("option off: closing the window quits Pticha", async () => {
+  it("option off: closing the window quits pticha", async () => {
     await s.page.click("#nb-me");
     await s.page.click("#ctxmenu >> text=Preferences");
-    await s.page.locator("label.toggle-row", { hasText: "Keep Pticha running" }).locator("input").uncheck();
+    await s.page.locator("label.toggle-row", { hasText: "Keep pticha running" }).locator("input").uncheck();
     await s.page.click(".modal .btn.primary");                         // Close
     await s.page.waitForTimeout(300);
     const exited = new Promise((r) => s.app.process().once("exit", r));
@@ -103,7 +103,7 @@ describe("start with the computer (option)", () => {
     const file = join(cfg, "autostart", "pticha.desktop");
     await s.page.click("#nb-me");
     await s.page.click("#ctxmenu >> text=Preferences");
-    const cb = s.page.locator('input[aria-label="Start Pticha when the computer starts"]');
+    const cb = s.page.locator('input[aria-label="Start pticha when the computer starts"]');
     await expect.poll(() => cb.isEnabled()).toBe(true);
     expect(await cb.isChecked()).toBe(false);
     expect(existsSync(file)).toBe(false);
@@ -117,13 +117,13 @@ describe("start with the computer (option)", () => {
 });
 
 describe("application identity", () => {
-  it("data folder and application name: \"Pticha\"", async () => {
+  it("data folder and application name: \"pticha\"", async () => {
     const cfg = mkdtempSync(join(tmpdir(), "pticha-appdata-"));
     const s = await launch({ userDataDir: false, env: { XDG_CONFIG_HOME: cfg } });   // data folder chosen by the application
     try {
       const r = await s.app.evaluate(({ app }) => ({ name: app.getName(), dir: app.getPath("userData") }));
-      expect(r.name).toBe("Pticha");
-      expect(r.dir).toMatch(/\/Pticha$/);
+      expect(r.name).toBe("pticha");
+      expect(r.dir).toMatch(/\/pticha$/);
     } finally { await s.close(); rmSync(cfg, { recursive: true, force: true }); }
   });
 });

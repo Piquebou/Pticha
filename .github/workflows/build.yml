@@ -124,7 +124,7 @@ jobs:
           PRERELEASE: ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Pticha ${GITHUB_REF_NAME#v}" $PRERELEASE
+            || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "pticha ${GITHUB_REF_NAME#v}" $PRERELEASE
 
   build:
     name: ${{ matrix.name }}

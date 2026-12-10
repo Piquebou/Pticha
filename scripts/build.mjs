@@ -32,10 +32,10 @@ for (const input of Object.keys(result.metafile.inputs)) {
   if (m) pkgs.add(m[1]);
 }
 const out = [
-  "Pticha — third-party licences",
+  "pticha — third-party licences",
   "=".repeat(60),
   "",
-  "Pticha includes the following open-source software; their respective licences apply to these components.",
+  "pticha includes the following open-source software; their respective licences apply to these components.",
   "",
 ];
 for (const p of [...pkgs].sort()) {

@@ -29,7 +29,7 @@ describe("suggested times", () => {
 });
 
 describe("due items", () => {
-  it("on time → sent; very late message (Pticha closed) → confirmation asked; late reminder → shown", () => {
+  it("on time → sent; very late message (pticha closed) → confirmation asked; late reminder → shown", () => {
     const now = +at("2026-12-02T10:00:00");
     const items = [
       { id: "future", kind: "message", at: now + 1000 },

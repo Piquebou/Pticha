@@ -1,10 +1,10 @@
-; Pticha — usual installation options of Windows software
+; pticha — usual installation options of Windows software
 ;
 ;   Silent installation : /S  /silent  /SILENT  /verysilent
 ;   All users           : /allusers  (administrator rights)   — current user only: /currentuser
-;   Install folder      : /D=C:\Path\Pticha  (always last)
+;   Install folder      : /D=C:\Path\pticha  (always last)
 ;
-; Silent uninstall: "Uninstall Pticha.exe" /S  (or /silent, /verysilent)
+; Silent uninstall: "Uninstall pticha.exe" /S  (or /silent, /verysilent)
 
 ; Installer: recognise /silent and /verysilent (NSIS natively only knows /S)
 !macro preInit

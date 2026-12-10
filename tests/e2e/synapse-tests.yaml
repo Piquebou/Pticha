@@ -1,5 +1,5 @@
 
-# --- Settings for Pticha end-to-end tests (relaxed rate limits) ---
+# --- Settings for pticha end-to-end tests (relaxed rate limits) ---
 rc_message: {per_second: 1000, burst_count: 1000}
 rc_registration: {per_second: 1000, burst_count: 1000}
 rc_login:

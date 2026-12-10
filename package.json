@@ -1,11 +1,11 @@
 {
   "name": "pticha",
-  "productName": "Pticha",
+  "productName": "pticha",
   "version": "1.0.0",
-  "description": "Pticha — Matrix team messaging client",
+  "description": "pticha — Matrix team messaging client",
   "main": "main.js",
   "author": {
-    "name": "Pticha contributors"
+    "name": "pticha contributors"
   },
   "license": "MIT",
   "scripts": {
@@ -26,7 +26,7 @@
   },
   "build": {
     "appId": "io.github.piquebou.pticha",
-    "productName": "Pticha",
+    "productName": "pticha",
     "files": [
       "main.js",
       "main-utils.js",
@@ -47,14 +47,14 @@
       "output": "dist"
     },
     "portable": {
-      "artifactName": "Pticha-${version}-portable.exe"
+      "artifactName": "pticha-${version}-portable.exe"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "installerIcon": "build/icon.ico",
-      "artifactName": "Pticha-${version}-setup.exe",
+      "artifactName": "pticha-${version}-setup.exe",
       "include": "build/installer.nsh",
       "uninstallDisplayName": "${productName}"
     },
@@ -71,12 +71,12 @@
       ],
       "icon": "build/icon-1024.png",
       "category": "Network;InstantMessaging",
-      "maintainer": "Pticha contributors",
+      "maintainer": "pticha contributors",
       "synopsis": "Matrix team messaging client",
       "executableName": "pticha"
     },
     "appImage": {
-      "artifactName": "Pticha-${version}-${arch}.AppImage"
+      "artifactName": "pticha-${version}-${arch}.AppImage"
     },
     "deb": {
       "artifactName": "pticha_${version}_${arch}.deb"
@@ -101,10 +101,10 @@
       "icon": "build/icon-1024.png",
       "category": "public.app-category.social-networking",
       "identity": null,
-      "artifactName": "Pticha-${version}-mac-${arch}.zip"
+      "artifactName": "pticha-${version}-mac-${arch}.zip"
     },
     "dmg": {
-      "artifactName": "Pticha-${version}-${arch}.dmg"
+      "artifactName": "pticha-${version}-${arch}.dmg"
     },
     "compression": "normal",
     "rpm": {

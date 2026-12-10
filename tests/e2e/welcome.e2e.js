@@ -9,7 +9,7 @@ afterAll(async () => { await s?.close(); s?.cleanup(); });
 describe("welcome guide", () => {
   it("opens on first sign-in, in 4 steps", async () => {
     await s.page.waitForSelector(".modal .welcome", { timeout: 30000 });
-    expect(await s.page.textContent(".modal .welcome h3")).toBe("Welcome to Pticha");
+    expect(await s.page.textContent(".modal .welcome h3")).toBe("Welcome to pticha");
     expect(await s.page.locator(".welcome-steps .dot").count()).toBe(4);
     expect(await s.page.textContent(".welcome-map")).toContain("Direct messages");
   });

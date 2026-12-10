@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pticha — mandatory checks before every commit
+# pticha — mandatory checks before every commit
 # (installed automatically by "npm install"; can be bypassed with --no-verify, but CI runs everything again)
 set -e
 

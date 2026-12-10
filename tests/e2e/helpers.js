@@ -21,7 +21,7 @@ const mockKeychain = ({ safeStorage }) => {
   safeStorage.decryptString = (b) => Buffer.from(b.toString().slice(2), "base64").toString();
 };
 
-/** Starts Pticha with a fresh profile (or the given one). */
+/** Starts pticha with a fresh profile (or the given one). */
 export async function launch({ profile, keychain = true, env = {}, args = [], userDataDir = true } = {}) {
   const dir = profile || mkdtempSync(join(tmpdir(), "pticha-e2e-"));
   const app = await _electron.launch({ executablePath: ELECTRON, env: { ...process.env, ...env },
@@ -35,7 +35,7 @@ export async function launch({ profile, keychain = true, env = {}, args = [], us
   return { app, page, dir, errors, close: async () => { await app.close().catch(() => {}); }, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-/** Quits Pticha like the user does ("Quit" in the tray menu) and waits for the process to end. */
+/** Quits pticha like the user does ("Quit" in the tray menu) and waits for the process to end. */
 export async function quitLikeUser(s) {
   const exited = new Promise((r) => s.app.process().once("exit", r));
   await s.app.evaluate(({ app }) => app.quit());

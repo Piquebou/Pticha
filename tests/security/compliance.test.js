@@ -28,6 +28,19 @@ describe("repository compliance", () => {
       for (const word of banned) expect(src.includes(word), `${f} contains a banned term`).toBe(false);
     }
   });
+  it("the name is written in lowercase everywhere (\"pticha\"), except in the GitHub repository address", () => {
+    // built from pieces: this file must not match itself
+    const name = "ti" + "cha";
+    const capitalised = new RegExp(`[A-Z]${name}|p[A-Z]${name.slice(1)}|${name.toUpperCase().replace(/^/, "P")}`, "i".slice(1));
+    const repo = "Piquebou/P" + name, envVars = new RegExp("P" + name.toUpperCase() + "_E2E_[A-Z]+", "g");
+    const found = [];
+    for (const f of gitFiles()) {
+      read(f).split("\n").forEach((line, i) => {
+        if (capitalised.test(line.replaceAll(repo, "").replace(envVars, ""))) found.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(found).toEqual([]);
+  });
   it("no secret or personal data in the code", () => {
     for (const f of PROJECT_FILES) {
       const src = read(f);
