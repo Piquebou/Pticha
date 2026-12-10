@@ -743,5 +743,15 @@
   },
   " (public or private)": " (públicas o privadas)",
   " (padlock: end-to-end encrypted)": " (candado: cifradas de extremo a extremo)",
-  "Custom emoji": "Emoji personalizado"
+  "Custom emoji": "Emoji personalizado",
+  "Everyone can notify the whole room": "Todos pueden notificar a toda la sala",
+  "@room, @all and @here notify every member. Otherwise only moderators can.": "@room, @all y @here notifican a todos los miembros. Si no, solo los moderadores pueden.",
+  "Who can notify the whole room": "Quién puede notificar a toda la sala",
+  "Everyone": "Todos",
+  "Moderators": "Moderadores",
+  "Administrators": "Administradores",
+  "Level {0}": "Nivel {0}",
+  "@room, @all and @here notify every member.": "@room, @all y @here notifican a todos los miembros.",
+  "You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone.": "No tienes permiso para notificar a toda la sala aquí: @room, @all y @here no notificarán a nadie.",
+  "Message sent, but only moderators can notify the whole room here. A room administrator can change this in Edit room.": "Mensaje enviado, pero aquí solo los moderadores pueden notificar a toda la sala. Un administrador de la sala puede cambiarlo en «Editar la sala»."
 }

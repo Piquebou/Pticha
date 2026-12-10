@@ -72,6 +72,42 @@ describe("messages", () => {
   });
 });
 
+describe("whole-room mentions (@room, @all, @here)", () => {
+  const plOf = async (roomId, token) => (await (await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state/m.room.power_levels`,
+    { headers: { Authorization: "Bearer " + token } })).json());
+  const warning = "You are not allowed to notify the whole room here";
+
+  it("a member without the right is warned while typing (the server would ignore it silently)", async () => {
+    await roomItem(s.page, `team-${fx().run}`).click();
+    await s.page.fill(composer, "@all meeting at 3");
+    await expect.poll(() => s.page.textContent("#composer-area .composer-hint")).toContain(warning);
+    // the room administrator (bob) lets everyone notify the whole room: no more warning
+    const pl = await plOf(fx().rooms.general, fx().users.bob.token);
+    const r = await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/state/m.room.power_levels/`, { method: "PUT",
+      headers: { Authorization: "Bearer " + fx().users.bob.token, "Content-Type": "application/json" }, body: JSON.stringify({ ...pl, notifications: { room: 0 } }) });
+    expect(r.ok).toBe(true);
+    await s.page.fill(composer, "");
+    await expect.poll(async () => { await s.page.fill(composer, "@all meeting at 3 "); return s.page.textContent("#composer-area .composer-hint"); }, { timeout: 15000 }).not.toContain(warning);
+    await s.page.fill(composer, "");
+  });
+
+  it("room created in pticha: everyone may notify the whole room; \"Edit room\" restricts it to moderators", async () => {
+    const name = `allhands-${fx().run}`;
+    await s.page.click("#nb-create");
+    await s.page.click('#ctxmenu >> text="Room"');
+    await s.page.fill(".modal input[placeholder='room-name']", name);
+    await s.page.click(".modal footer .btn.primary");
+    await expect.poll(() => s.page.textContent("#rh-name").catch(() => ""), { timeout: 20000 }).toContain(name);
+    const roomId = await s.page.evaluate((n) => [...document.querySelectorAll("#room-list .sb-item")].find((i) => i.textContent.includes(n))?.dataset.room, name);
+    await expect.poll(async () => (await plOf(roomId, fx().users.alice.token)).notifications?.room, { timeout: 15000 }).toBe(0);
+    await s.page.click("#tb-more");
+    await s.page.click("#ctxmenu >> text=Edit room");
+    await s.page.selectOption('.modal select[aria-label="Who can notify the whole room"]', "50");
+    await s.page.click(".modal footer .btn.primary");
+    await expect.poll(async () => (await plOf(roomId, fx().users.alice.token)).notifications?.room, { timeout: 15000 }).toBe(50);
+  });
+});
+
 describe("appearance", () => {
   it("the dark theme applies and is saved in the Matrix profile", async () => {
     await s.page.click("#nb-me");

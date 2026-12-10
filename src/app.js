@@ -569,7 +569,8 @@ function bindClientEvents(acc) {
     if (membership === "join") openRoom(room.roomId, false, acc.rec.id);
     else if (membership === "leave" || membership === "ban") goHome();
   });
-  c.on(sdk.RoomEvent.Name, scheduleRoomList);
+  // name computed by the SDK after the state events: list and header of the open room (a new room showed "Empty room")
+  c.on(sdk.RoomEvent.Name, (room) => { scheduleRoomList(); if (isCurrent(room)) renderRoomHeader(); });
   c.on(sdk.RoomEvent.Tags, (_e, room) => { scheduleRoomList(); if (cur(room.roomId)) renderRoomHeader(); });
   c.on(sdk.RoomEvent.AccountData, (ev) => { if (ev.getType() === "m.marked_unread") scheduleRoomList(); });
   c.on(sdk.ClientEvent.AccountData, (ev) => {
@@ -2445,7 +2446,8 @@ class Composer {
     this.updateSend();
     this.autocomplete();
     const v = this.ta.value;
-    this.hint.textContent = insideOpenFence(v.slice(0, this.ta.selectionStart)) ? T("Code block: Shift+Enter for a new line; Enter sends (the block is closed automatically)") : "";
+    this.hint.textContent = insideOpenFence(v.slice(0, this.ta.selectionStart)) ? T("Code block: Shift+Enter for a new line; Enter sends (the block is closed automatically)")
+      : this.roomMentionDenied(v) ? T("You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone.") : "";
     if (this.threadId || !v) return;
     if (!this.typingTimer) client.sendTyping(this.roomId, true, 6000).catch(() => {});
     clearTimeout(this.typingTimer);
@@ -2545,6 +2547,10 @@ class Composer {
   replaceToken(pos, len, text) {
     this.ta.setRangeText(text, pos - len, pos, "end");
   }
+  /** The text mentions the whole room, but this user may not notify it (the server would ignore it silently). */
+  roomMentionDenied(text) {
+    return prepareOutgoing(text, new Map()).roomMention && !this.room.currentState.mayTriggerNotifOfType("room", me);
+  }
   /** The message being edited: always the original message (an edit of an edit is not valid in Matrix). */
   editedOriginal() {
     const ev = this.edit;
@@ -2588,6 +2594,7 @@ class Composer {
     const prepared = prepareOutgoing(text, SHORTCODES);
     text = prepared.text;
     const roomMention = prepared.roomMention;
+    if (roomMention && this.roomMentionDenied(text)) toast(T("Message sent, but only moderators can notify the whole room here. A room administrator can change this in Edit room."));
     const userIds = [];
     for (const [name, id] of this.mentions) if (text.includes(name)) userIds.push(id);
     const mentionMap = new Map([...this.mentions].filter(([n]) => text.includes(n)));
@@ -3462,6 +3469,7 @@ async function createRoomModal() {
   const priv = el("input", { type: "checkbox", checked: true });
   const ro = el("input", { type: "checkbox" });
   const enc = el("input", { type: "checkbox", checked: true });
+  const everyone = el("input", { type: "checkbox", checked: true });
   const alias = el("input", { placeholder: T("Optional, e.g. general") });
   const p = userPicker(true);
   const ok = await modal(T("Create a room"), [
@@ -3471,6 +3479,7 @@ async function createRoomModal() {
     el("label", { class: "check" }, priv, el("span", {}, T("Private"), el("div", { class: "hint" }, T("Only invited people can join.")))),
     el("label", { class: "check" }, ro, el("span", {}, T("Read-only"), el("div", { class: "hint" }, T("Only moderators can write.")))),
     el("label", { class: "check" }, enc, el("span", {}, T("End-to-end encrypted"), el("div", { class: "hint" }, T("Cannot be turned off afterwards.")))),
+    el("label", { class: "check" }, everyone, el("span", {}, T("Everyone can notify the whole room"), el("div", { class: "hint" }, T("@room, @all and @here notify every member. Otherwise only moderators can.")))),
     el("label", {}, T("Room address"), alias, el("div", { class: "hint" }, T("Lets people join it via #address:{0}", client.getDomain()))),
   ], [[T("Cancel"), "secondary", null], [T("Create"), "primary", () => (name.value.trim() ? true : (toast(T("Enter a name"), true), KEEP))]]);
   if (!ok) return;
@@ -3478,7 +3487,7 @@ async function createRoomModal() {
     const opts = { name: name.value.trim(), topic: topic.value.trim() || undefined, preset: priv.checked ? "private_chat" : "public_chat", visibility: priv.checked ? "private" : "public", invite: p.get(), initial_state: [] };
     if (alias.value.trim()) opts.room_alias_name = alias.value.trim().replace(/^#/, "").split(":")[0];
     if (enc.checked) opts.initial_state.push({ type: "m.room.encryption", state_key: "", content: { algorithm: "m.megolm.v1.aes-sha2" } });
-    if (ro.checked) opts.power_level_content_override = { events_default: 50 };
+    opts.power_level_content_override = { ...(ro.checked ? { events_default: 50 } : {}), ...(everyone.checked ? { notifications: { room: 0 } } : {}) };
     const { room_id } = await client.createRoom(opts);
     const wait = () => (client.getRoom(room_id) ? openRoom(room_id, true, activeAcc?.rec.id) : setTimeout(wait, 200));
     wait();
@@ -3490,9 +3499,22 @@ async function editRoomModal() {
   const name = el("input", { value: room.name });
   const topic = el("textarea", { rows: 3 }, room.currentState.getStateEvents("m.room.topic", "")?.getContent().topic || "");
   const avatar = el("input", { type: "file", accept: "image/*" });
-  const ok = await modal(T("Edit room"), [el("label", {}, T("Name"), name), el("label", {}, T("Topic"), topic), el("label", {}, T("Avatar"), avatar)], [[T("Cancel"), "secondary", null], [T("Save"), "primary", true]]);
+  // Who may notify the whole room (@room / @all / @here): Matrix power level "notifications.room" (default 50)
+  const pl = room.currentState.getStateEvents("m.room.power_levels", "")?.getContent() || {};
+  const roomNotifLevel = pl.notifications?.room ?? 50;
+  const canEditLevels = room.currentState.maySendStateEvent("m.room.power_levels", me);
+  const who = el("select", { "aria-label": T("Who can notify the whole room") },
+    [[0, T("Everyone")], [50, T("Moderators")], [100, T("Administrators")]].map(([v, l]) => el("option", { value: v, selected: roomNotifLevel === v }, l)));
+  if (![0, 50, 100].includes(roomNotifLevel)) who.prepend(el("option", { value: roomNotifLevel, selected: true }, T("Level {0}", roomNotifLevel)));
+  const ok = await modal(T("Edit room"), [el("label", {}, T("Name"), name), el("label", {}, T("Topic"), topic), el("label", {}, T("Avatar"), avatar),
+    canEditLevels ? el("label", {}, T("Who can notify the whole room"), who, el("div", { class: "hint" }, T("@room, @all and @here notify every member."))) : null],
+  [[T("Cancel"), "secondary", null], [T("Save"), "primary", true]]);
   if (!ok) return;
   try {
+    if (canEditLevels && +who.value !== roomNotifLevel) {
+      const fresh = room.currentState.getStateEvents("m.room.power_levels", "")?.getContent() || {};
+      await client.sendStateEvent(room.roomId, "m.room.power_levels", { ...fresh, notifications: { ...(fresh.notifications || {}), room: +who.value } }, "");
+    }
     if (name.value !== room.name) await client.setRoomName(room.roomId, name.value);
     if (topic.value !== (room.currentState.getStateEvents("m.room.topic", "")?.getContent().topic || "")) await client.setRoomTopic(room.roomId, topic.value);
     if (avatar.files[0]) { const up = await client.uploadContent(avatar.files[0], { type: avatar.files[0].type }); await client.sendStateEvent(room.roomId, "m.room.avatar", { url: up.content_uri }, ""); }
