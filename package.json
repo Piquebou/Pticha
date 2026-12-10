@@ -55,7 +55,8 @@
       "perMachine": false,
       "installerIcon": "build/icon.ico",
       "artifactName": "Pticha-${version}-setup.exe",
-      "include": "build/installer.nsh"
+      "include": "build/installer.nsh",
+      "uninstallDisplayName": "${productName}"
     },
     "electronLanguages": [
       "fr",

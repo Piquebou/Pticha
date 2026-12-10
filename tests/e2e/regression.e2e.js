@@ -78,6 +78,75 @@ describe("editing a message", () => {
   });
 });
 
+describe("editing a message several times", () => {
+  const last = () => s.page.locator("#timeline .msg[data-id]").last();
+  const edit = async (text) => {
+    await s.page.keyboard.press("ArrowUp");                                   // edit my last message
+    await expect.poll(() => s.page.inputValue(composer)).not.toBe("");
+    await s.page.fill(composer, text);
+    await s.page.keyboard.press("Enter");
+  };
+  it("the 2nd edit (↑ again) edits the original message, not the previous edit: the message was shown empty", async () => {
+    await s.page.keyboard.press("Escape");
+    await s.page.fill(composer, "edit me");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => last().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
+    const id = await last().getAttribute("data-id");
+    for (const text of ["edit me twice", "edit me three times"]) {
+      await edit(text);
+      await expect.poll(() => s.page.locator(`#timeline .msg[data-id="${id}"] .m-body`).textContent(), { timeout: 15000 }).toContain(text);
+    }
+    await s.page.keyboard.press("ArrowUp");
+    await expect.poll(() => s.page.inputValue(composer)).toBe("edit me three times");   // never the "* …" text of an edit
+    await s.page.keyboard.press("Escape");
+  });
+  it("editing a message and sending it empty asks to delete it: cancel = still editing, confirm = deleted for everyone", async () => {
+    await s.page.fill(composer, "delete me by emptying");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => last().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
+    const id = await last().getAttribute("data-id");
+    await s.page.keyboard.press("ArrowUp");
+    await expect.poll(() => s.page.inputValue(composer)).toBe("delete me by emptying");
+    await s.page.fill(composer, "");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => s.page.locator(".modal header").textContent()).toContain("Delete the message");
+    expect(await s.page.textContent(".modal")).toContain("This message will be deleted for all participants. This cannot be undone.");
+    await s.page.click(".modal footer .btn.secondary");                        // Cancel
+    await s.page.waitForSelector(".modal", { state: "detached" });
+    expect(await s.page.isVisible("#composer-area .c-edit")).toBe(true);       // still editing
+    await s.page.keyboard.press("Enter");
+    await s.page.click(".modal .btn.danger");                                  // Delete
+    await expect.poll(() => s.page.locator(`#timeline .msg[data-id="${id}"] .m-body`).textContent(), { timeout: 15000 }).toContain("This message was deleted");
+    expect(await s.page.isVisible("#composer-area .c-edit")).toBe(false);      // editing closed
+  });
+  it("editing a message with a mention keeps the mention (pill and m.mentions)", async () => {
+    const bob = fx().users.bob;
+    await s.page.fill(composer, "");
+    await s.page.type(composer, "Ping @" + bob.name.slice(0, 6));
+    await s.page.waitForSelector("#popover:not(.hidden)");
+    await s.page.keyboard.press("Enter");
+    await s.page.type(composer, "please");
+    await s.page.keyboard.press("Enter");
+    await expect.poll(() => last().locator("a.pill").getAttribute("data-mx").catch(() => null), { timeout: 15000 }).toBe(bob.userId);
+    await expect.poll(() => last().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);     // final ID (not the local echo)
+    const id = await last().getAttribute("data-id");
+    await s.page.keyboard.press("ArrowUp");
+    await expect.poll(() => s.page.inputValue(composer)).toContain("please");
+    await s.page.fill(composer, (await s.page.inputValue(composer)).replace("please", "please, edited"));
+    await s.page.keyboard.press("Enter");
+    const msg = s.page.locator(`#timeline .msg[data-id="${id}"]`);
+    await expect.poll(() => msg.locator(".m-body").textContent(), { timeout: 15000 }).toContain("please, edited");
+    expect(await msg.locator("a.pill").getAttribute("data-mx")).toBe(bob.userId);
+    // on the server: the edit still mentions bob (link and m.mentions)
+    const serverEdit = async () => (await (await fetch(`${fx().hs}/_matrix/client/v1/rooms/${encodeURIComponent(fx().rooms.general)}/relations/${encodeURIComponent(id)}/m.replace`,
+      { headers: { Authorization: "Bearer " + fx().users.alice.token } })).json()).chunk.find((e) => e.content["m.new_content"]?.body.includes("please, edited"));
+    await expect.poll(serverEdit, { timeout: 15000 }).toBeTruthy();
+    const edited = (await serverEdit()).content["m.new_content"];
+    expect(edited["m.mentions"].user_ids).toEqual([bob.userId]);
+    expect(edited.formatted_body).toContain(`https://matrix.to/#/${bob.userId}`);
+  });
+});
+
 describe("images sent by other clients", () => {
   // 1×1 GIF uploaded to the test server
   const GIF = Buffer.from("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==", "base64");
@@ -110,9 +179,10 @@ describe("images sent by other clients", () => {
     expect(await chip.getAttribute("title")).toContain(":party:");
     await chip.click();
     await expect.poll(() => chip.textContent(), { timeout: 15000 }).toContain("2");
-    const { chunk } = await (await fetch(`${fx().hs}/_matrix/client/v1/rooms/${encodeURIComponent(fx().rooms.general)}/relations/${encodeURIComponent(target)}/m.annotation`,
-      { headers: { Authorization: "Bearer " + fx().users.alice.token } })).json();
-    const mine = chunk.find((e) => e.sender === fx().users.alice.userId);
+    const aliceReaction = async () => (await (await fetch(`${fx().hs}/_matrix/client/v1/rooms/${encodeURIComponent(fx().rooms.general)}/relations/${encodeURIComponent(target)}/m.annotation`,
+      { headers: { Authorization: "Bearer " + fx().users.alice.token } })).json()).chunk.find((e) => e.sender === fx().users.alice.userId);
+    await expect.poll(aliceReaction, { timeout: 15000 }).toBeTruthy();
+    const mine = await aliceReaction();
     expect(mine.content["m.relates_to"].key).toBe(mxc);
     expect(mine.content["com.beeper.reaction.shortcode"]).toBe(":party:");
   });

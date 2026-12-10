@@ -1797,6 +1797,23 @@ function hydrateMedia(root) {
     if (img.classList.contains("inline-media")) img.addEventListener("click", () => { $("#lightbox-img").src = img.src; $("#lightbox").classList.remove("hidden"); });
   }
 }
+/** User mentions of a message: Map("@Name" as written in the text → user ID), read from its links. */
+function mentionsOf(content) {
+  const out = new Map();
+  if (content?.format !== "org.matrix.custom.html" || !content.formatted_body) return out;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = sanitizeMessageHtml(content.formatted_body);
+  for (const a of tpl.content.querySelectorAll("a[href]")) {
+    let id = matrixToTarget(a.getAttribute("href"));
+    try { id = id && decodeURIComponent(id); } catch {}
+    if (!id?.startsWith("@")) continue;
+    // "@Name" (Pticha) or "Name" (some other clients), as it appears in the text
+    const t = a.textContent.replace(/^@/, ""), body = content.body || "";
+    const name = body.includes("@" + t) ? "@" + t : t;
+    if (t && body.includes(name)) out.set(name, id);
+  }
+  return out;
+}
 function attachmentEl(ev) {
   const c = ev.getContent();
   const mxc = c.url || c.file?.url;
@@ -2126,6 +2143,12 @@ function reactionShortcode(list) {
   }
   return "";
 }
+/** Deletes a message for everyone, after confirmation; true when the user confirmed. */
+async function confirmDeleteMessage(ev) {
+  if (!await confirmModal(T("Delete the message"), T("This message will be deleted for all participants. This cannot be undone."), T("Delete"), true)) return false;
+  roomClient(client.getRoom(ev.getRoomId())).redactEvent(ev.getRoomId(), ev.getId()).catch((e) => toast(e.data?.error || e.message, true));
+  return true;
+}
 async function react(ev, key, shortcode = "") {
   const room = client.getRoom(ev.getRoomId());
   if (reactionsFor(room, ev).get(key)?.some((r) => r.getSender() === me)) return;
@@ -2162,10 +2185,7 @@ function messageMenuItems(ev, ctx) {
     (c.msgtype === "m.image" || ev.getType() === "m.sticker") && !ev.isRedacted() ? { icon: "gif", label: T("Add to my GIFs"), action: () => addToMyGifs(ev) } : null,
     mine && isText ? { icon: "edit", label: T("Edit"), action: () => composer?.setEdit(ev) } : null,
     canRedact ? "-" : null,
-    canRedact ? { icon: "trash", label: T("Delete"), danger: true, action: async () => {
-      if (await confirmModal(T("Delete the message"), T("This message will be deleted for all participants. This cannot be undone."), T("Delete"), true))
-        client.redactEvent(ev.getRoomId(), ev.getId()).catch((e) => toast(e.data?.error || e.message, true));
-    } } : null,
+    canRedact ? { icon: "trash", label: T("Delete"), danger: true, action: () => confirmDeleteMessage(ev) } : null,
     "-",
     { icon: "code", label: T("View source"), action: () => modal(T("Message source"), el("pre", { style: { whiteSpace: "pre-wrap", fontSize: "12px", maxHeight: "60vh", overflow: "auto", fontFamily: "var(--mono)" } }, JSON.stringify(ev.getEffectiveEvent(), null, 2)), [[T("Close"), "secondary", null]], { wide: true }) },
   ];
@@ -2408,6 +2428,9 @@ class Composer {
     this.topEl.replaceChildren(el("div", { class: "c-edit" }, T("Editing message — Esc to cancel, Enter to save")));
     this.box.style.borderColor = "var(--warning)";
     this.ta.value = stripPlainReplyFallback(ev.getContent().body || "");
+    // mentions of the message (links to users): kept when it is sent again
+    this.mentions.clear();
+    for (const [name, id] of mentionsOf(ev.getContent())) this.mentions.set(name, id);
     this.autoGrow(); this.updateSend(); this.focus();
   }
   cancelEdit(restore = true) {
@@ -2466,8 +2489,9 @@ class Composer {
       // confirmed messages + messages still being sent (displayed, but not yet in the server timeline)
       const evs = [...(this.threadId ? (this.room.getThread(this.threadId)?.events || []) : this.room.getLiveTimeline().getEvents()),
         ...this.room.getPendingEvents().filter((ev) => (this.threadId ? ev.threadRootId === this.threadId : !ev.threadRootId))];
+      // (an edit is itself an m.room.message event: it must be skipped, the original message is the one edited)
       const last = [...evs].reverse().find((ev) => ev.getSender() === me && ev.getType() === "m.room.message" && !ev.isRedacted()
-        && ev.status !== "not_sent" && ["m.text", "m.emote"].includes(ev.getContent().msgtype));
+        && !ev.isRelation("m.replace") && ev.status !== "not_sent" && ["m.text", "m.emote"].includes(ev.getContent().msgtype));
       if (last) { e.preventDefault(); this.setEdit(last); }
     }
   }
@@ -2521,9 +2545,18 @@ class Composer {
   replaceToken(pos, len, text) {
     this.ta.setRangeText(text, pos - len, pos, "end");
   }
+  /** The message being edited: always the original message (an edit of an edit is not valid in Matrix). */
+  editedOriginal() {
+    const ev = this.edit;
+    return ev?.isRelation("m.replace") ? this.room.findEventById(ev.getRelation().event_id) || ev : ev;
+  }
   async send(scheduleAt = null) {
     let text = closeOpenFence(this.ta.value.trim());
-    if (!text) return;
+    if (!text) {
+      // editing a message and sending it empty = deleting it (after confirmation; otherwise editing goes on)
+      if (this.edit && !scheduleAt && await confirmDeleteMessage(this.editedOriginal())) this.cancelEdit(true);
+      return;
+    }
     const roomId = this.roomId, threadId = this.threadId;
     this.ta.value = "";
     this.autoGrow(); this.updateSend(); this.hint.textContent = "";
@@ -2566,7 +2599,8 @@ class Composer {
     if (isFormatted(text, html)) { content.format = "org.matrix.custom.html"; content.formatted_body = html; }
     try {
       if (this.edit) {
-        const orig = this.edit;
+        // an edit always targets the original message (an edit of an edit is not valid in Matrix)
+        const orig = this.editedOriginal();
         this.cancelEdit(false);
         this.ta.value = this.savedDraft || ""; this.autoGrow(); this.updateSend();
         // message still being sent: wait for its final ID (otherwise the edit cannot target it)
