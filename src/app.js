@@ -1753,6 +1753,15 @@ function renderBodyHtml(ev) {
       if (id.startsWith("@") && !a.textContent.startsWith("@")) a.textContent = "@" + a.textContent;
     }
   });
+  // "@room" (whole-room mention) shown as a pill, outside code and links; red for the people it notifies
+  const roomPill = isAllowedRoomMention(ev) && ev.getSender() !== me ? "pill room-mention me" : "pill room-mention";
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/(^|\s)@room\b/.test(n.nodeValue) && !n.parentElement.closest("code, pre, a")) texts.push(n);
+  for (const n of texts) {
+    const parts = n.nodeValue.split(/(@room\b)/);
+    n.replaceWith(...parts.map((p, i) => (i % 2 ? Object.assign(document.createElement("span"), { className: roomPill, textContent: p }) : p)));
+  }
   box.querySelectorAll("pre").forEach((pre) => {
     const code = pre.querySelector("code") || pre;
     const lang = (code.className.match(/language-([\w+#-]+)/) || [])[1];
@@ -1919,12 +1928,20 @@ function threadSummaryEl(room, ev) {
 }
 
 const mentionCache = new WeakMap();
+/** Whole-room mention (@room) that the sender is allowed to make, according to the room's current setting. */
+function isAllowedRoomMention(ev) {
+  const c = ev.getContent();
+  const room = client.getRoom(ev.getRoomId());
+  const asked = c["m.mentions"] ? c["m.mentions"].room === true : /(^|\s)@room\b/.test(c.body || "");
+  return asked && !!room?.currentState.mayTriggerNotifOfType("room", ev.getSender());
+}
 function isMention(ev) {
   if (ev.getSender() === me) return false;
-  const k = ev.getType() + (ev.isDecryptionFailure() ? "!" : "");
+  // the room setting is part of the key: allowing @room later highlights the messages already shown
+  const k = ev.getType() + (ev.isDecryptionFailure() ? "!" : "") + (client.getRoom(ev.getRoomId())?.currentState.getStateEvents("m.room.power_levels", "")?.getId() || "");
   const c = mentionCache.get(ev);
   if (c && c.k === k) return c.v;
-  const v = !!client.getPushActionsForEvent(ev)?.tweaks?.highlight;
+  const v = !!client.getPushActionsForEvent(ev)?.tweaks?.highlight || isAllowedRoomMention(ev);
   mentionCache.set(ev, { k, v });
   return v;
 }

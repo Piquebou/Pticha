@@ -1,6 +1,6 @@
 // End-to-end functional tests: the real application against a real Matrix server
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx, roomItem, accountData } from "./helpers.js";
+import { launch, login, fx, roomItem, accountData, sendAs } from "./helpers.js";
 
 let s;
 beforeAll(async () => { s = await launch(); await login(s.page, fx().users.alice); });
@@ -92,6 +92,27 @@ describe("whole-room mentions (@room, @all, @here)", () => {
     await s.page.fill(composer, "");
     await expect.poll(async () => { await s.page.fill(composer, "@all meeting at 3 "); return s.page.textContent("#composer-area .composer-hint"); }, { timeout: 15000 }).not.toContain(warning);
     await s.page.fill(composer, "");
+  });
+
+  it("@room from a member allowed by the room setting: message highlighted and red pill; not allowed: neither", async () => {
+    const setRoomLevel = async (level) => {
+      const pl = await plOf(fx().rooms.general, fx().users.bob.token);
+      const r = await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/state/m.room.power_levels/`, { method: "PUT",
+        headers: { Authorization: "Bearer " + fx().users.bob.token, "Content-Type": "application/json" }, body: JSON.stringify({ ...pl, notifications: { room: level } }) });
+      expect(r.ok).toBe(true);
+    };
+    const shown = (text) => msgWith(text);
+    await setRoomLevel(0);                                                     // everyone (carol is a simple member)
+    await sendAs(fx().users.carol, fx().rooms.general, { msgtype: "m.text", body: "@room lunch is ready", "m.mentions": { room: true } });
+    await expect.poll(() => shown("lunch is ready").getAttribute("class").catch(() => ""), { timeout: 15000 }).toContain("mention");
+    expect(await shown("lunch is ready").locator(".m-body span.pill.room-mention.me").textContent()).toBe("@room");
+    await setRoomLevel(50);                                                    // moderators only: carol's @room notifies nobody
+    await sendAs(fx().users.carol, fx().rooms.general, { msgtype: "m.text", body: "@room coffee is ready", "m.mentions": { room: true } });
+    await expect.poll(() => shown("coffee is ready").count(), { timeout: 15000 }).toBe(1);
+    await s.page.waitForTimeout(500);
+    expect(await shown("coffee is ready").getAttribute("class")).not.toContain("mention");
+    expect(await shown("coffee is ready").locator(".m-body span.pill.room-mention").count()).toBe(1);
+    expect(await shown("coffee is ready").locator(".m-body span.pill.room-mention.me").count()).toBe(0);
   });
 
   it("room created in pticha: everyone may notify the whole room; \"Edit room\" restricts it to moderators", async () => {

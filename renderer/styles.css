@@ -216,6 +216,8 @@ svg.i{display:block;flex-shrink:0}
 .m-body a.pill{background:var(--primary-light);color:var(--info);border-radius:2px;padding:0 2px;font-weight:600}
 .m-body a.pill.me{background:var(--danger);color:#fff}
 .m-body a.pill.room{background:var(--pill-room-bg);color:var(--pill-room)}
+.m-body span.pill.room-mention{background:var(--primary-light);color:var(--info);border-radius:2px;padding:0 2px;font-weight:600}
+.m-body span.pill.room-mention.me{background:var(--danger);color:#fff}
 .m-body.notice{color:var(--text-muted)}
 .m-body.emote{font-style:italic}
 .m-body.muted{color:var(--text-faint);font-style:italic}

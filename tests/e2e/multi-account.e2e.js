@@ -1,9 +1,13 @@
 // End-to-end multiple accounts: merged list, filters and counters, shared room, identity, sign-out
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx, roomItem } from "./helpers.js";
+import { launch, login, fx, roomItem, sendAs } from "./helpers.js";
 
 let s;
 beforeAll(async () => {
+  // unread mention of carol of its own (the scheduling tests open carol's "club" room, which reads the setup mention)
+  const carol = fx().users.carol;
+  await sendAs(fx().users.bob, fx().rooms.general, { msgtype: "m.text", body: `${carol.name} for the multi-account test`, "m.mentions": { user_ids: [carol.userId] },
+    format: "org.matrix.custom.html", formatted_body: `<a href="https://matrix.to/#/${carol.userId}">${carol.name}</a> for the multi-account test` });
   s = await launch();
   await login(s.page, fx().users.alice);
   // Adding the second account (carol)
