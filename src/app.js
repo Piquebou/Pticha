@@ -230,8 +230,13 @@ async function probeServer() {
         el("div", { class: "hint", style: { textAlign: "center", fontSize: "13px", color: "var(--text-muted)" } }, T("You will be redirected to {0} to sign in.", host)));
       if (meta.prompt_values_supported?.includes("create")) box.append(el("button", { type: "button", class: "btn secondary", onclick: () => oauthLogin(hs, meta, "create") }, T("Create an account")));
       box.classList.remove("hidden");
-      $("#l-pw-box").classList.add("hidden");
-      $("#l-sep").classList.add("hidden");
+      // The server may also accept passwords through the classic API (e.g. Matrix Authentication Service with
+      // passwords enabled, "m.login.password" in the login flows): offered below, OIDC stays the preferred way
+      let pw = false;
+      try { pw = (await tmp.loginFlows()).flows.some((f) => f.type === "m.login.password"); } catch {}
+      if (seq !== probeSeq) return;
+      $("#l-pw-box").classList.toggle("hidden", !pw);
+      $("#l-sep").classList.toggle("hidden", !pw);
       return;
     }
     // 2) Classic sign-in: SSO (Synapse + identity provider) and/or password

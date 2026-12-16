@@ -127,3 +127,45 @@ describe("application identity", () => {
     } finally { await s.close(); rmSync(cfg, { recursive: true, force: true }); }
   });
 });
+
+describe("sign-in: native OIDC server that also accepts passwords", () => {
+  // The test Synapse is presented as a native OIDC server (auth_metadata answered here),
+  // while its login flows still list "m.login.password" (Matrix Authentication Service with passwords enabled)
+  const metadata = (hs) => ({
+    issuer: hs + "/", authorization_endpoint: hs + "/oauth/authorize", token_endpoint: hs + "/oauth/token", registration_endpoint: hs + "/oauth/register",
+    revocation_endpoint: hs + "/oauth/revoke", response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"],
+    response_modes_supported: ["query", "fragment"], code_challenge_methods_supported: ["S256"],
+  });
+  const openSignIn = async (s, flows) => {
+    await s.page.route("**/_matrix/client/v1/auth_metadata", (r) => r.fulfill({ json: metadata(fx().hs) }));
+    if (flows) await s.page.route("**/_matrix/client/v3/login", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { flows } }) : r.fallback()));
+    await s.page.waitForSelector("#l-hs", { state: "visible" });
+    await s.page.fill("#l-hs", fx().hs);
+    await s.page.waitForSelector("#l-sso-box:not(.hidden) .btn.primary", { timeout: 15000 });
+  };
+
+  it("\"Continue\" (OIDC, preferred) and the user name / password form; password sign-in works", async () => {
+    const s = await launch();
+    try {
+      await openSignIn(s);
+      expect((await s.page.textContent("#l-sso-box .btn.primary")).trim()).toBe("Continue");
+      await expect.poll(() => s.page.isVisible("#l-pw-box"), { timeout: 15000 }).toBe(true);
+      expect(await s.page.isVisible("#l-sep")).toBe(true);
+      await s.page.fill("#l-user", fx().users.alice.name);
+      await s.page.fill("#l-pass", fx().password);
+      await s.page.click("#l-submit");
+      await s.page.waitForSelector("#app:not(.hidden)", { timeout: 30000 });
+      expect(await s.page.textContent("#home-server")).toContain(fx().users.alice.userId);
+    } finally { await s.close(); s.cleanup(); }
+  });
+
+  it("server without passwords: OIDC only, no form that would fail", async () => {
+    const s = await launch();
+    try {
+      await openSignIn(s, [{ type: "m.login.sso" }, { type: "m.login.token" }]);
+      await s.page.waitForTimeout(1000);
+      expect(await s.page.isVisible("#l-pw-box")).toBe(false);
+      expect(await s.page.isVisible("#l-sep")).toBe(false);
+    } finally { await s.close(); s.cleanup(); }
+  });
+});
