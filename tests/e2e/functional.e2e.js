@@ -75,6 +75,23 @@ describe("messages", () => {
   });
 });
 
+describe("read receipts", () => {
+  it("the avatar of each reader is shown under the last message they have read", async () => {
+    await roomItem(s.page, `team-${fx().run}`).click();
+    await s.page.fill(composer, "who read this?");
+    await s.page.keyboard.press("Enter");
+    const msg = msgWith("who read this?");
+    await expect.poll(() => msg.getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
+    const id = await msg.getAttribute("data-id");
+    const bob = fx().users.bob;
+    const r = await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/receipt/m.read/${encodeURIComponent(id)}`,
+      { method: "POST", headers: { Authorization: "Bearer " + bob.token, "Content-Type": "application/json" }, body: "{}" });
+    expect(r.ok).toBe(true);
+    await expect.poll(() => msg.locator(".m-readers").getAttribute("aria-label").catch(() => ""), { timeout: 15000 }).toContain(bob.name);
+    expect(await msg.locator(".m-readers .avatar").count()).toBeGreaterThan(0);
+  });
+});
+
 describe("whole-room mentions (@room, @all, @here)", () => {
   const plOf = async (roomId, token) => (await (await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state/m.room.power_levels`,
     { headers: { Authorization: "Bearer " + token } })).json());

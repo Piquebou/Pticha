@@ -94,6 +94,20 @@ describe("editing a message several times", () => {
     await s.page.fill(composer, text);
     await s.page.keyboard.press("Enter");
   };
+  it("editing: ↑ / ↓ move to my previous / next message while the text is unchanged; ↓ after the last one stops editing", async () => {
+    await s.page.keyboard.press("Escape");
+    await sendAndGetId("my older message");
+    await sendAndGetId("my newer message");
+    await s.page.keyboard.press("ArrowUp");
+    await expect.poll(() => s.page.inputValue(composer)).toBe("my newer message");
+    await s.page.keyboard.press("ArrowUp");
+    await expect.poll(() => s.page.inputValue(composer)).toBe("my older message");
+    await s.page.keyboard.press("ArrowDown");
+    await expect.poll(() => s.page.inputValue(composer)).toBe("my newer message");
+    await s.page.keyboard.press("ArrowDown");
+    await expect.poll(() => s.page.inputValue(composer)).toBe("");                  // editing stopped
+    expect(await s.page.isVisible("#composer-area .c-edit")).toBe(false);
+  });
   it("the 2nd edit (↑ again) edits the original message, not the previous edit: the message was shown empty", async () => {
     await s.page.keyboard.press("Escape");
     const id = await sendAndGetId("edit me");

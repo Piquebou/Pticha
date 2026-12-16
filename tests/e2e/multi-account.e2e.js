@@ -41,6 +41,25 @@ describe("merged list", () => {
   });
 });
 
+describe("account name and colour", () => {
+  it("right-click on a filter: name and colour; a long name stays inside the filter area; colour applied to the filter and the stripe", async () => {
+    const chip = s.page.locator("#acc-filter .acc-chip").nth(2);
+    await chip.click({ button: "right" });
+    await s.page.click("#ctxmenu >> text=Name and colour…");
+    await s.page.fill(".modal input[placeholder]", "A very long account name for the filter area!");
+    await s.page.locator(".modal .swatches .swatch").nth(4).click();
+    const color = await s.page.locator(".modal .swatches .swatch.on").getAttribute("title");
+    await s.page.click(".modal footer .btn.primary");
+    await s.page.waitForSelector(".modal", { state: "detached" });
+    await expect.poll(() => s.page.locator("#acc-filter .acc-chip").nth(2).evaluate((n) => n.style.getPropertyValue("--acc"))).toBe(color);
+    const box = await s.page.locator("#acc-filter").evaluate((n) => ({ sw: n.scrollWidth, cw: n.clientWidth }));
+    expect(box.sw).toBeLessThanOrEqual(box.cw);                                // no hidden horizontal overflow
+    const bars = await s.page.evaluate(() => [...document.querySelectorAll("#room-list .acc-bar")].map((b) => getComputedStyle(b).backgroundImage + getComputedStyle(b).backgroundColor).join(" "));
+    const rgb = (h) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+    expect(bars).toContain(rgb(color));
+  });
+});
+
 describe("identity in a shared room", () => {
   it("the composer shows the account and lets you switch", async () => {
     await roomItem(s.page, `team-${fx().run}`).click();

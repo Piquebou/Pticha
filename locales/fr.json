@@ -753,5 +753,8 @@
   "Level {0}": "Niveau {0}",
   "@room, @all and @here notify every member.": "@room, @all et @here notifient tous les membres.",
   "You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone.": "Vous n'avez pas le droit de notifier tout le salon ici : @room, @all et @here ne notifieront personne.",
-  "Message sent, but only moderators can notify the whole room here. A room administrator can change this in Edit room.": "Message envoyé, mais seuls les modérateurs peuvent notifier tout le salon ici. Un administrateur du salon peut changer cela dans « Modifier le salon »."
+  "Message sent, but only moderators can notify the whole room here. A room administrator can change this in Edit room.": "Message envoyé, mais seuls les modérateurs peuvent notifier tout le salon ici. Un administrateur du salon peut changer cela dans « Modifier le salon ».",
+  "right-click: name and colour": "clic droit : nom et couleur",
+  "Name and colour…": "Nom et couleur…",
+  "Read by {0}": "Lu par {0}"
 }

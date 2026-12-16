@@ -111,6 +111,11 @@ describe("accounts and sessions", () => {
 });
 
 describe("interface", () => {
+  it("account colours: CSS variables given to el() are applied (filters and identity chip all had the default colour)", () => {
+    const n = el("button", { style: { "--acc": "#be185d", color: "red" } });
+    expect(n.style.getPropertyValue("--acc")).toBe("#be185d");
+    expect(n.style.color).toBe("red");
+  });
   it("smoothness: the differential update reuses nodes instead of rebuilding everything", () => {
     const box = el("div"), a = el("p"), b = el("p");
     reconcile(box, [a, b]);

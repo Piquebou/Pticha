@@ -11,7 +11,8 @@ export function el(tag, attrs = {}, ...children) {
     if (v === undefined || v === null || v === false) continue;
     if (k === "class") e.className = v;
     else if (k === "html") e.innerHTML = v;
-    else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
+    // CSS variables ("--acc") need setProperty: Object.assign ignores them silently
+    else if (k === "style" && typeof v === "object") for (const [p, val] of Object.entries(v)) { if (p.startsWith("--")) e.style.setProperty(p, val); else e.style[p] = val; }
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k === "icon") e.insertAdjacentHTML("afterbegin", icon(v, attrs.iconSize || 20));
     else if (k === "iconSize") continue;

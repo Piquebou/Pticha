@@ -798,8 +798,10 @@ function renderAccountFilter() {
   const count = (items) => aggregateUnread(items.map(({ room }) => unreadInfo(room)));
   const chip = (id, label, color, counts) => {
     const on = (prefs.accFilter || "all") === id;
-    const b = el("button", { class: "acc-chip" + (on ? " on" : ""), style: { "--acc": color }, title: id === "all" ? T("All accounts") : label,
-      onclick: () => { prefs.accFilter = id; savePrefs(); renderAccountFilter(); renderRoomList(); } }, label);
+    const acc = accounts.find((a) => a.rec.id === id);
+    const b = el("button", { class: "acc-chip" + (on ? " on" : ""), style: { "--acc": color }, title: id === "all" ? T("All accounts") : label + " — " + T("right-click: name and colour"),
+      onclick: () => { prefs.accFilter = id; savePrefs(); renderAccountFilter(); renderRoomList(); } }, el("span", { class: "acc-label" }, label));
+    if (acc) b.addEventListener("contextmenu", (e) => { e.preventDefault(); showMenu(e.clientX, e.clientY, [{ icon: "edit", label: T("Name and colour…"), action: () => accountModal(acc) }]); });
     if (counts.total) b.append(el("span", { class: "acc-count" + (counts.hl ? " hl" : "") }, badgeLabel(counts.total, counts.hl)));
     return b;
   };
@@ -1403,7 +1405,7 @@ async function accountModal(acc) {
   acc.rec.color = /^#[0-9a-f]{6}$/i.test(color) ? color : acc.rec.color;
   saveRecords();
   roomItemCache.clear();
-  renderMe(); renderSyncState(); renderRoomList();
+  renderMe(); renderSyncState(); renderAccountFilter(); renderRoomList();
   if (currentRoomId) { renderRoomHeader(); mainComposer && (mainComposer.membership = null); mountMainComposer(client.getRoom(currentRoomId)); }
 }
 document.querySelector(".home-cards").addEventListener("click", (e) => {
@@ -1956,14 +1958,14 @@ function messageKey(ev, ctx, seq, mention, read, reacts) {
     [...reacts].map(([k, l]) => k + l.length + l.some((r) => r.getSender() === me)).join(), thread ? thread.length + "/" + thread.replyToEvent?.getId() : "", seq, mention, read, ev.sender?.name, ctx.inThread].join("|");
 }
 
-function renderMessage(ev, ctx, seq, read) {
+function renderMessage(ev, ctx, seq, read, readBy = []) {
   const { room } = ctx;
   const c = ev.getContent();
   const type = ev.getType();
   const name = ev.sender?.name || ev.getSender();
   const mention = isMention(ev);
   const reacts = reactionsFor(room, ev, ctx.thread);
-  const key = messageKey(ev, ctx, seq, mention, read, reacts);
+  const key = messageKey(ev, ctx, seq, mention, read, reacts) + "|" + readBy.join(",");
   const cached = nodeCache.get(ev.getId() + (ctx.inThread ? "|t" : ""));
   if (cached && cached.key === key) return cached.node;
 
@@ -2039,6 +2041,11 @@ function renderMessage(ev, ctx, seq, read) {
     main.append(rb);
   }
   if (!ctx.inThread) { const ts = threadSummaryEl(room, ev); if (ts) main.append(ts); }
+  if (readBy.length) {
+    const names = readBy.map((u) => room.getMember(u)?.name || u);
+    main.append(el("button", { class: "m-readers", title: T("Read by {0}", names.join(", ")), "aria-label": T("Read by {0}", names.join(", ")), onclick: () => showReadBy(room, ev) },
+      readBy.slice(0, 6).map((u) => userAvatar(u, 16, room)), readBy.length > 6 ? el("span", { class: "more" }, "+" + (readBy.length - 6)) : null));
+  }
   row.append(main);
 
   if (read !== null && read !== undefined && !ev.getId().startsWith("~")) {
@@ -2080,6 +2087,17 @@ function cachedNode(key, make) {
 function buildEventNodes(evs, ctx) {
   const out = [];
   const readers = readIndexes(ctx.room, evs);
+  // avatars of the readers under the last message each one has read (main timeline; a read
+  // position on a system event goes to the message just before)
+  const readBy = new Map();
+  if (readers && !ctx.inThread) {
+    const lastMsg = [];
+    evs.forEach((e, i) => { lastMsg[i] = isMessageEvent(e) ? i : (i ? lastMsg[i - 1] : -1); });
+    for (const [u, ri] of readers) {
+      const at = ri >= 0 ? lastMsg[ri] : -1;
+      if (at >= 0) readBy.set(at, [...(readBy.get(at) || []), u]);
+    }
+  }
   let prev = null, prevDay = null;
   evs.forEach((ev, i) => {
     const day = new Date(ev.getTs()).toDateString();
@@ -2095,7 +2113,7 @@ function buildEventNodes(evs, ctx) {
     prev = ev;
     let read = null;
     if (readers) read = readers.every(([u, ri]) => u === ev.getSender() || ri >= i) && (ev.getSender() !== me || readers.length > 0);
-    out.push(renderMessage(ev, ctx, seq, read));
+    out.push(renderMessage(ev, ctx, seq, read, readBy.get(i) || []));
   });
   return out;
 }
@@ -2444,13 +2462,13 @@ class Composer {
     this.focus();
   }
   cancelReply() { this.reply = null; this.topEl.replaceChildren(); }
-  setEdit(ev) {
+  setEdit(ev, keepDraft = false) {
     this.cancelReply();
+    if (!keepDraft || !this.edit) this.savedDraft = this.ta.value;     // draft put back when editing ends
     this.edit = ev;
-    this.savedDraft = this.ta.value;
     this.topEl.replaceChildren(el("div", { class: "c-edit" }, T("Editing message — Esc to cancel, Enter to save")));
     this.box.style.borderColor = "var(--warning)";
-    this.ta.value = stripPlainReplyFallback(ev.getContent().body || "");
+    this.ta.value = this.editText = stripPlainReplyFallback(ev.getContent().body || "");
     // mentions of the message (links to users): kept when it is sent again
     this.mentions.clear();
     for (const [name, id] of mentionsOf(ev.getContent())) this.mentions.set(name, id);
@@ -2510,14 +2528,30 @@ class Composer {
       return;
     }
     if (e.key === "ArrowUp" && !this.ta.value) {
-      // confirmed messages + messages still being sent (displayed, but not yet in the server timeline)
-      const evs = [...(this.threadId ? (this.room.getThread(this.threadId)?.events || []) : this.room.getLiveTimeline().getEvents()),
-        ...this.room.getPendingEvents().filter((ev) => (this.threadId ? ev.threadRootId === this.threadId : !ev.threadRootId))];
-      // (an edit is itself an m.room.message event: it must be skipped, the original message is the one edited)
-      const last = [...evs].reverse().find((ev) => ev.getSender() === me && ev.getType() === "m.room.message" && !ev.isRedacted()
-        && !ev.isRelation("m.replace") && ev.status !== "not_sent" && ["m.text", "m.emote"].includes(ev.getContent().msgtype));
-      if (last) { e.preventDefault(); this.setEdit(last); }
+      const mine = this.ownEditable();
+      if (mine.length) { e.preventDefault(); this.setEdit(mine.at(-1)); }
+      return;
     }
+    // Editing, text not changed: ↑ / ↓ go to my previous / next message (↓ after the last one stops editing)
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && this.edit && this.ta.value === this.editText && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const caret = this.ta.selectionStart;
+      if (e.key === "ArrowUp" ? this.ta.value.slice(0, caret).includes("\n") : this.ta.value.slice(caret).includes("\n")) return;   // moving between lines
+      const mine = this.ownEditable();
+      const i = mine.findIndex((ev) => ev.getId() === this.editedOriginal().getId());
+      if (i < 0) return;
+      e.preventDefault();
+      if (e.key === "ArrowUp") { if (i > 0) this.setEdit(mine[i - 1], true); }
+      else if (i < mine.length - 1) this.setEdit(mine[i + 1], true);
+      else this.cancelEdit();
+    }
+  }
+  /** My messages that can be edited here, oldest first (confirmed ones and those still being sent). */
+  ownEditable() {
+    const evs = [...(this.threadId ? (this.room.getThread(this.threadId)?.events || []) : this.room.getLiveTimeline().getEvents()),
+      ...this.room.getPendingEvents().filter((ev) => (this.threadId ? ev.threadRootId === this.threadId : !ev.threadRootId))];
+    // (an edit is itself an m.room.message event: it must be skipped, the original message is the one edited)
+    return evs.filter((ev) => ev.getSender() === me && ev.getType() === "m.room.message" && !ev.isRedacted()
+      && !ev.isRelation("m.replace") && ev.status !== "not_sent" && ["m.text", "m.emote"].includes(ev.getContent().msgtype));
   }
   autocomplete() {
     const pos = this.ta.selectionStart;
