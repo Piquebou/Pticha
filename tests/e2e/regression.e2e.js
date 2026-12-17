@@ -138,7 +138,7 @@ describe("editing a message several times", () => {
   it("editing a message with a mention keeps the mention (pill and m.mentions)", async () => {
     const bob = fx().users.bob;
     await s.page.fill(composer, "");
-    await s.page.type(composer, "Ping @" + bob.name.slice(0, 6));
+    await s.page.type(composer, "Ping @" + bob.name);
     await s.page.locator("#popover:not(.hidden)", { hasText: bob.name }).waitFor();   // bob listed (members may still be loading)
     await s.page.keyboard.press("Enter");
     await s.page.type(composer, "please");
