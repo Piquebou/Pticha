@@ -250,6 +250,23 @@ describe("right-click menu", () => {
   });
 });
 
+describe("text rendering", () => {
+  it("a space is a normal space (Linux with the Noto Color Emoji font: it gave its very wide space to the text)", async () => {
+    const width = await s.page.evaluate(() => {
+      const body = document.querySelector("#timeline .m-body") || document.body;
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.font = getComputedStyle(body).font;
+      return { space: ctx.measureText("a b").width - ctx.measureText("ab").width, size: parseFloat(getComputedStyle(body).fontSize) };
+    });
+    expect(width.space).toBeGreaterThan(0);
+    expect(width.space).toBeLessThan(width.size * 0.45);              // a normal space is about a quarter to a third of the size
+  });
+  it("emojis still use a colour emoji font", async () => {
+    const font = await s.page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(font).toMatch(/sans-serif.*Noto Color Emoji/);
+  });
+});
+
 describe("stability", () => {
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });
