@@ -1,7 +1,7 @@
 {
   "name": "pticha",
   "productName": "pticha",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "pticha — Matrix team messaging client",
   "main": "main.js",
   "author": {
