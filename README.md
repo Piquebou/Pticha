@@ -86,6 +86,25 @@ The interface is available in **English**, **French** and **Spanish**.
 - Hardened application (sandbox, Electron fuses, minimal permissions, filtered content):
   see [SECURITY.md](SECURITY.md), which also explains how to report a vulnerability
 
+### Administration (server administrators)
+"Administration" in the account menu, shown to server administrators only:
+- **Server**: Synapse (and Matrix Authentication Service) version, accounts, rooms, background tasks
+- **Users**: search, badges, details (devices, rooms, media, sessions, e-mail addresses, identity provider
+  links), create, CSV import, password reset, admin rights, lock, suspend, shadow-ban, deactivate / erase,
+  reactivate, delete all messages, rate limit, experimental features, account data (read only)
+- **Rooms**: search, details, members, history viewer (jump to a date), space content, add a user, room
+  admin, block, purge history, delete; media quarantine
+- **Reports**, **media** (quarantine, protection, deletion), **statistics** (media per user, room sizes),
+  **federation** (unreachable servers, retry), **registration tokens**
+
+With Matrix Authentication Service, admin mode asks the identity provider for a separate token with the
+`urn:synapse:admin:*` and `urn:mas:admin` scopes, kept in memory only and revoked when leaving admin mode;
+accounts are then managed through MAS. Every destructive action is confirmed.
+
+### Debug mode
+Preferences → "Debug mode" adds a live log of recent events (sync, decryption failures, warnings and errors)
+to the account menu, kept in memory only, with tokens and passwords masked; it can be copied or saved.
+
 ### Sign-in
 pticha automatically detects what the server offers:
 - **Native Matrix OIDC** (delegated authentication, e.g. Matrix Authentication Service + Keycloak):

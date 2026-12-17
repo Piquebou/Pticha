@@ -1,6 +1,6 @@
 // Administration panel: calls to the Synapse admin API
 import { describe, it, expect, vi } from "vitest";
-import { AdminApi, AdminError, generatePassword, userBadges, parseMxc, humanSize } from "../../src/admin.js";
+import { AdminApi, AdminError, generatePassword, userBadges, parseMxc, humanSize, parseCsv, csvBool } from "../../src/admin.js";
 
 const fakeFetch = (status = 200, body = {}) => vi.fn(async () => ({ ok: status < 400, status, text: async () => JSON.stringify(body) }));
 
@@ -89,6 +89,16 @@ describe("admin API: every call (method, path, body)", () => {
     [(a) => a.createRegistrationToken({ uses_allowed: 3 }), "POST", "/_synapse/admin/v1/registration_tokens/new", { uses_allowed: 3 }],
     [(a) => a.updateRegistrationToken("tok", { uses_allowed: null }), "PUT", "/_synapse/admin/v1/registration_tokens/tok", { uses_allowed: null }],
     [(a) => a.deleteRegistrationToken("tok"), "DELETE", "/_synapse/admin/v1/registration_tokens/tok"],
+    [(a) => a.getRatelimit(U), "GET", `/_synapse/admin/v1/users/${u}/override_ratelimit`],
+    [(a) => a.setRatelimit(U, 0, 0), "POST", `/_synapse/admin/v1/users/${u}/override_ratelimit`, { messages_per_second: 0, burst_count: 0 }],
+    [(a) => a.clearRatelimit(U), "DELETE", `/_synapse/admin/v1/users/${u}/override_ratelimit`],
+    [(a) => a.getExperimentalFeatures(U), "GET", `/_synapse/admin/v1/experimental_features/${u}`],
+    [(a) => a.setExperimentalFeatures(U, { msc3026: true }), "PUT", `/_synapse/admin/v1/experimental_features/${u}`, { features: { msc3026: true } }],
+    [(a) => a.accountData(U), "GET", `/_synapse/admin/v1/users/${u}/accountdata`],
+    [(a) => a.roomMessages(R, { from: "t1" }), "GET", `/_synapse/admin/v1/rooms/${r}/messages`],
+    [(a) => a.roomContext(R, "$e"), "GET", `/_synapse/admin/v1/rooms/${r}/context/%24e`],
+    [(a) => a.timestampToEvent(R, 5), "GET", `/_synapse/admin/v1/rooms/${r}/timestamp_to_event`],
+    [(a) => a.roomState(R), "GET", `/_synapse/admin/v1/rooms/${r}/state`],
   ];
   it.each(cases.map((c, i) => [i, ...c]))("call %i", async (_i, call, method, path, body) => {
     const f = fakeFetch(200, {});
@@ -137,6 +147,16 @@ describe("helpers", () => {
     expect(humanSize(512)).toBe("512 B");
     expect(humanSize(1536)).toBe("1.5 KB");
     expect(humanSize(5 * 1024 ** 3, ["o", "Ko", "Mo", "Go", "To"])).toBe("5.0 Go");
+  });
+  it("CSV: header, commas or semicolons, quotes, CRLF, BOM, empty lines", () => {
+    expect(parseCsv('\uFEFFUsername,Displayname,Admin\r\njane,"Doe, Jane",yes\r\n\r\n"bob","Bob ""B""",\n')).toEqual([
+      { username: "jane", displayname: "Doe, Jane", admin: "yes" }, { username: "bob", displayname: 'Bob "B"', admin: "" }]);
+    expect(parseCsv("id;password\n@a:b;x,y")).toEqual([{ id: "@a:b", password: "x,y" }]);
+    expect(parseCsv("")).toEqual([]);
+    expect(parseCsv("only,header")).toEqual([]);
+    expect(parseCsv("a,b\n1")).toEqual([{ a: "1", b: "" }]);
+    expect(["true", "Yes", "1", "oui", "sí", "x"].every(csvBool)).toBe(true);
+    expect(["", "no", "0", "false", undefined].some(csvBool)).toBe(false);
   });
   it("account badges", () => {
     expect(userBadges({ admin: 1, deactivated: 1, shadow_banned: true, suspended: true, is_guest: 1, user_type: "bot" })).toEqual(["admin", "deactivated", "suspended", "shadow-banned", "guest", "bot"]);

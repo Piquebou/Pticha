@@ -1,5 +1,7 @@
 // Administration panel (server administrators) and debug mode
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { launch, login, fx, sendAs } from "./helpers.js";
 
 const adminApi = async (method, path, body) => {
@@ -38,6 +40,14 @@ describe("administration panel (server administrator)", () => {
     await open();
     await expect.poll(() => panel().textContent(), { timeout: 15000 }).toMatch(/Synapse version\s*\d/);
     expect(await panel().textContent()).toMatch(/Accounts\s*\d+/);
+  });
+
+  it("switching tabs before one has loaded: the chosen tab stays shown (the server tab used to overwrite it)", async () => {
+    await tab("server");
+    await tab("users");
+    await s.page.waitForTimeout(2000);
+    expect(await panel().locator('input[type="search"]').isVisible()).toBe(true);
+    expect(await panel().textContent()).not.toContain("Synapse version");
   });
 
   it("users: search, details (devices, rooms)", async () => {
@@ -166,6 +176,88 @@ describe("administration panel (server administrator)", () => {
     await panel().locator(".adm-row", { hasText: token }).locator("button", { hasText: "Delete" }).click({ timeout: 15000 });
     await s.page.click(".modal-bg:last-child .btn.danger");
     await expect.poll(async () => !!(await listed()), { timeout: 15000 }).toBe(false);
+  });
+
+  it("advanced settings: rate limit override (then server default), account data shown read-only", async () => {
+    const { bob } = fx().users;
+    const rl = async () => adminApi("GET", `/_synapse/admin/v1/users/${encodeURIComponent(bob.userId)}/override_ratelimit`);
+    await tab("users");
+    await s.page.fill('.adm input[type="search"]', bob.name);
+    await panel().locator(".adm-row", { hasText: bob.userId }).click({ timeout: 15000 });
+    await panel().locator("button", { hasText: /^Change$/ }).click({ timeout: 15000 });
+    await s.page.fill('.modal-bg:last-child input[aria-label="Messages per second"]', "0");
+    await s.page.fill('.modal-bg:last-child input[aria-label="Burst"]', "0");
+    await s.page.click(".modal-bg:last-child .modal footer .btn.primary");
+    await expect.poll(async () => (await rl()).messages_per_second, { timeout: 15000 }).toBe(0);
+    await expect.poll(() => panel().textContent()).toContain("No limit");
+    await panel().locator(".adm-bar button", { hasText: "Server default" }).click();
+    await expect.poll(async () => (await rl()).messages_per_second, { timeout: 15000 }).toBeUndefined();
+    await panel().locator("button", { hasText: "Account data (read only)" }).click();
+    await expect.poll(() => s.page.locator(".modal-bg:last-child .adm-json").textContent(), { timeout: 15000 }).toContain("m.direct");
+    await s.page.click(".modal-bg:last-child .modal footer .btn.secondary");
+  });
+
+  it("CSV import: valid lines created (password given or generated), invalid line ignored, results shown", async () => {
+    const domain = fx().users.root.userId.split(":")[1];
+    const csv = join(s.dir, "accounts.csv");
+    writeFileSync(csv, `username;displayname;password;admin\n${fx().run}_csv1;"Csv One";Csv-pass-12345;no\n@${fx().run}_csv2:${domain};Csv Two;;\n;no id;;\n`);
+    await tab("users");
+    await panel().locator("button", { hasText: "Import (CSV)" }).click();
+    await s.page.setInputFiles('.modal-bg:last-child input[type="file"]', csv);
+    await expect.poll(() => s.page.locator(".modal-bg:last-child .adm-csv").textContent()).toContain("2 accounts to create");
+    expect(await s.page.locator(".modal-bg:last-child .adm-csv").textContent()).toContain("1 line without a valid user ID");
+    await s.page.click(".modal-bg:last-child .modal footer .btn.primary");
+    await expect.poll(() => s.page.locator(".modal-bg:last-child .modal").textContent(), { timeout: 20000 }).toContain("2 created, 0 failed.");
+    const generated = await s.page.locator(".modal-bg:last-child .adm-passwords").textContent();
+    expect(generated).toContain(`@${fx().run}_csv2:${domain};`);
+    await s.page.click(".modal-bg:last-child .modal footer .btn.primary");
+    const login = async (user, password) => (await fetch(fx().hs + "/_matrix/client/v3/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "m.login.password", identifier: { type: "m.id.user", user }, password }) })).status;
+    expect(await login(`${fx().run}_csv1`, "Csv-pass-12345")).toBe(200);
+    expect(await login(`${fx().run}_csv2`, generated.trim().split("\n").pop().split(";")[1])).toBe(200);
+    expect((await adminApi("GET", `/_synapse/admin/v2/users/${encodeURIComponent(`@${fx().run}_csv1:${domain}`)}`)).displayname).toBe("Csv One");
+  });
+
+  it("room history viewer: latest messages, older ones, jump to a date", async () => {
+    await tab("rooms");
+    await s.page.fill('.adm input[type="search"]', `team-${fx().run}`);
+    await panel().locator(".adm-row", { hasText: `team-${fx().run}` }).click({ timeout: 15000 });
+    await panel().locator(".cb-actions button", { hasText: /^History$/ }).click();
+    const hist = s.page.locator(".modal-bg:last-child .adm-history");
+    await expect.poll(() => hist.locator(".adm-row").count(), { timeout: 15000 }).toBeGreaterThan(10);
+    await s.page.fill('.modal-bg:last-child input[aria-label="Go to a date"]', "2000-01-01T00:00");
+    await expect.poll(() => hist.textContent(), { timeout: 15000 }).toContain("m.room.create");
+    await s.page.click(".modal-bg:last-child .modal footer .btn.secondary >> text=Close");
+  });
+
+  it("space: its rooms are listed in the room details", async () => {
+    const { bob } = fx().users;
+    const post = async (path, body, method = "POST") => (await fetch(fx().hs + path, { method, headers: { Authorization: "Bearer " + bob.token, "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+    const name = `space-${fx().run}`;
+    const { room_id } = await post("/_matrix/client/v3/createRoom", { name, preset: "public_chat", creation_content: { type: "m.space" } });
+    await post(`/_matrix/client/v3/rooms/${encodeURIComponent(room_id)}/state/m.space.child/${encodeURIComponent(fx().rooms.general)}`, { via: [bob.userId.split(":")[1]] }, "PUT");
+    await panel().locator(".adm-back").click();
+    await s.page.fill('.adm input[type="search"]', name);
+    await panel().locator(".adm-row", { hasText: name }).click({ timeout: 15000 });
+    await expect.poll(() => panel().locator(".adm-tree").textContent(), { timeout: 15000 }).toContain(`team-${fx().run}`);
+  });
+
+  it("no \"null\" text shown for absent sections (server, user and room details)", async () => {
+    await tab("server");
+    await expect.poll(() => panel().textContent(), { timeout: 15000 }).toContain("Synapse version");
+    expect(await panel().textContent()).not.toMatch(/null|undefined/);
+    await tab("rooms");
+    await s.page.fill('.adm input[type="search"]', `team-${fx().run}`);
+    await panel().locator(".adm-row", { hasText: `team-${fx().run}` }).click({ timeout: 15000 });
+    await panel().locator(".adm-head").waitFor();
+    await s.page.waitForTimeout(1000);
+    expect(await panel().textContent()).not.toMatch(/null|undefined/);
+    await tab("users");
+    await s.page.fill('.adm input[type="search"]', fx().users.alice.name);
+    await panel().locator(".adm-row", { hasText: fx().users.alice.userId }).click({ timeout: 15000 });
+    await panel().locator(".adm-head").waitFor();
+    await s.page.waitForTimeout(1500);
+    expect(await panel().textContent()).not.toMatch(/null|undefined/);
   });
 
   it("no JavaScript error", async () => {

@@ -103,6 +103,32 @@ export class AdminApi {
   /** Gives a local user the highest power level in a room. */
   makeRoomAdmin(roomId, userId) { return this.request("POST", `/_synapse/admin/v1/rooms/${enc(roomId)}/make_room_admin`, { user_id: userId }); }
 
+  // ----- per-user settings -----
+  /** Rate limit override: { messages_per_second, burst_count } (empty: the server's defaults). */
+  getRatelimit(userId) { return this.request("GET", `/_synapse/admin/v1/users/${enc(userId)}/override_ratelimit`); }
+  /** 0 / 0 = no limit at all (bots, bridges). */
+  setRatelimit(userId, messagesPerSecond, burstCount) {
+    return this.request("POST", `/_synapse/admin/v1/users/${enc(userId)}/override_ratelimit`, { messages_per_second: messagesPerSecond, burst_count: burstCount });
+  }
+  clearRatelimit(userId) { return this.request("DELETE", `/_synapse/admin/v1/users/${enc(userId)}/override_ratelimit`); }
+  /** Experimental features enabled per user: { features: { msc3026: true, … } } */
+  getExperimentalFeatures(userId) { return this.request("GET", `/_synapse/admin/v1/experimental_features/${enc(userId)}`); }
+  setExperimentalFeatures(userId, features) { return this.request("PUT", `/_synapse/admin/v1/experimental_features/${enc(userId)}`, { features }); }
+  /** Raw account data: { account_data: { global: {…}, rooms: { roomId: {…} } } } */
+  accountData(userId) { return this.request("GET", `/_synapse/admin/v1/users/${enc(userId)}/accountdata`); }
+
+  // ----- room history and state -----
+  /** Events of a room page by page: { chunk, start, end } (dir "b": older, "f": newer). */
+  roomMessages(roomId, { from, dir = "b", limit = 50 } = {}) {
+    return this.request("GET", `/_synapse/admin/v1/rooms/${enc(roomId)}/messages`, undefined, { from, dir, limit });
+  }
+  /** An event with the ones around it: { event, events_before, events_after, start, end } */
+  roomContext(roomId, eventId, limit = 20) { return this.request("GET", `/_synapse/admin/v1/rooms/${enc(roomId)}/context/${enc(eventId)}`, undefined, { limit }); }
+  /** Closest event to a date: { event_id, origin_server_ts } */
+  timestampToEvent(roomId, ts, dir = "f") { return this.request("GET", `/_synapse/admin/v1/rooms/${enc(roomId)}/timestamp_to_event`, undefined, { ts, dir }); }
+  /** Current state events of a room: { state: [...] } (space children: m.space.child). */
+  roomState(roomId) { return this.request("GET", `/_synapse/admin/v1/rooms/${enc(roomId)}/state`); }
+
   // ----- reports (abuse reports sent by users) -----
   /** Reports, most recent first: { event_reports, next_token, total } */
   listReports({ from = 0, limit = 50, userId, roomId } = {}) {
@@ -201,3 +227,38 @@ export function userBadges(u) {
   if (u.user_type === "bot" || u.user_type === "support" || u.appservice_id) b.push("bot");
   return b;
 }
+
+/**
+ * CSV (comma or semicolon, first line = column names, quotes "…" with "" inside, CRLF or LF, UTF-8 BOM).
+ * Returns objects keyed by lower-case column names; empty lines are skipped.
+ */
+export function parseCsv(text) {
+  const src = String(text).replace(/^\uFEFF/, "");
+  const firstLine = src.split(/\r?\n/, 1)[0] || "";
+  const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ";" : ",";
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"' && field === "") quoted = true;
+    else if (c === sep) { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      rows.push(row); row = [];
+    } else field += c;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  const [head, ...body] = rows.filter((r) => r.some((v) => v.trim() !== ""));
+  if (!head) return [];
+  const keys = head.map((h) => h.trim().toLowerCase());
+  return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
+}
+
+/** Truthy CSV value: true, yes, 1, oui, sí… */
+export const csvBool = (v) => /^(true|yes|y|1|oui|o|si|sí|x)$/i.test(String(v || "").trim());
+

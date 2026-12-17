@@ -21,6 +21,7 @@ import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange,
 import { cacheClear } from "./diskcache.js";
 import { setMediaClients, mediaUrl, cachedMediaUrl, encryptAttachment, imageSize, makeThumbnail } from "./media.js";
 import { AdminApi } from "./admin.js";
+import { MasAdminApi } from "./masadmin.js";
 import { openAdminPanel } from "./adminpanel.js";
 import * as dbg from "./debuglog.js";
 
@@ -3751,7 +3752,7 @@ async function openAdministration() {
       return openAdminPanel({ api: new AdminApi(acc.client.baseUrl, acc.client.getAccessToken()), me: acc.me });
     }
     if (!acc.adminMode) await startAdminMode(acc);
-    if (acc.adminMode) openAdminPanel({ api: acc.adminMode.api, me: acc.me, onLeave: () => leaveAdminMode(acc) });
+    if (acc.adminMode) openAdminPanel({ api: acc.adminMode.api, mas: acc.adminMode.mas, me: acc.me, onLeave: () => leaveAdminMode(acc) });
   } catch (e) { dbg.log("error", "admin", e); toast(e.message || String(e), true); }
 }
 async function startAdminMode(acc) {
@@ -3764,24 +3765,30 @@ async function startAdminMode(acc) {
   const oauth = new sdk.OAuth2(meta, { clientId: acc.session.oauthClientId });
   const state = crypto.randomUUID();
   const deviceId = "ADMIN" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join("").toUpperCase();
-  const scope = `urn:matrix:client:api:* urn:matrix:client:device:${deviceId} urn:synapse:admin:*`;
+  // Synapse admin API + MAS admin API (accounts, sessions, e-mails, registration tokens are managed by MAS)
+  const scope = `urn:matrix:client:api:* urn:matrix:client:device:${deviceId} urn:synapse:admin:* urn:mas:admin`;
   const { params, redirectUri } = await browserAuth(OAUTH_REDIRECT_PATH, (redirect) => oauth.generateAuthorizationCodeGrantUrl(state, redirect, "query", undefined, scope));
   if (!params) return;
   if (params.error) throw new Error(params.error === "access_denied" || params.error === "invalid_scope" ? T("This account is not a server administrator.") : params.error_description || params.error);
   if (params.state !== state) throw new Error(T("Unexpected authentication response (state)."));
   const tokens = await oauth.completeAuthorizationCodeGrant(params.code, redirectUri);
-  let refreshToken = tokens.refresh_token;
-  const api = new AdminApi(acc.client.baseUrl, tokens.access_token, undefined, async () => {
-    const t = await oauth.performRefreshTokenGrant(refreshToken);
+  let refreshToken = tokens.refresh_token, renewing = null;
+  // one renewal shared by both APIs (the token is the same)
+  const refresh = () => (renewing ||= oauth.performRefreshTokenGrant(refreshToken).then((t) => {
     refreshToken = t.refresh_token || refreshToken;
-    acc.adminMode.token = t.access_token;
+    api.token = t.access_token;
+    if (masApi) masApi.token = t.access_token;
     return t.access_token;
-  });
+  }).finally(() => { renewing = null; }));
+  const api = new AdminApi(acc.client.baseUrl, tokens.access_token, undefined, refresh);
+  let masApi = new MasAdminApi(meta.issuer, tokens.access_token, undefined, refresh);
+  if (!(await masApi.version().then(() => true, () => false))) masApi = null;    // MAS admin scope not granted
+  dbg.log("info", "admin", `${accLabel(acc)}: MAS admin API ${masApi ? "available" : "not available"}`);
   if (!(await api.isAdmin(acc.me).catch(() => false))) {
     await oauth.revokeToken(tokens.access_token, "access_token").catch(() => {});
     throw new Error(T("This account is not a server administrator."));
   }
-  acc.adminMode = { api, oauth, token: tokens.access_token };
+  acc.adminMode = { api, mas: masApi, oauth };
   dbg.log("info", "admin", `${accLabel(acc)}: admin mode on`);
 }
 async function leaveAdminMode(acc) {

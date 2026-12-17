@@ -638,3 +638,13 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .adm-quote{white-space:pre-wrap;word-break:break-word;background:var(--bg-soft);border-left:3px solid var(--line);padding:8px 12px;margin:0;font-family:inherit}
 .adm-token{font-family:var(--mono)}
 
+.adm-json{max-height:55vh;overflow:auto;background:var(--bg-soft);border:1px solid var(--line-soft);border-radius:var(--radius);padding:8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;margin:0}
+.adm-history{max-height:52vh;overflow-y:auto}
+.adm-history .adm-row{align-items:flex-start}
+.adm-ev{white-space:pre-wrap;word-break:break-word}
+.adm-features{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}
+.adm-tree{margin:4px 0 4px 18px;padding:0}
+.adm-tree li{margin:2px 0}
+.adm-badge.locked,.adm-badge.revoked{background:var(--danger);color:#fff}
+.adm-passwords{user-select:all}
+.adm-pane{display:flex;flex-direction:column;gap:10px}
