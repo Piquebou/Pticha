@@ -764,5 +764,15 @@
   "Later": "Más tarde",
   "Turn back on": "Reactivar",
   "Notifications turned off on the server": "Notificaciones desactivadas en el servidor",
-  "Account {0}: no unread counter and no notification.": "Cuenta {0}: ningún contador de no leídos ni notificación."
+  "Account {0}: no unread counter and no notification.": "Cuenta {0}: ningún contador de no leídos ni notificación.",
+  "Reconnecting: {0}…": "Reconectando: {0}…",
+  "pticha version": "Versión de pticha",
+  "Unread messages (no notification)": "Mensajes no leídos (sin notificación)",
+  "unread messages": "mensajes no leídos",
+  "Notification setting saved.": "Ajuste de notificaciones guardado.",
+  "Notifications for {0}": "Notificaciones para {0}",
+  "Notifications for this account": "Notificaciones de esta cuenta",
+  "Every message": "Todos los mensajes",
+  "Custom (set in another application)": "Personalizado (ajustado en otra aplicación)",
+  "Stored on the server: also applies to your other applications. Rooms can be set separately.": "Guardado en el servidor: también se aplica a tus otras aplicaciones. Cada sala puede ajustarse por separado."
 }

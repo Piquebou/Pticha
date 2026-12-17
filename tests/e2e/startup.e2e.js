@@ -4,7 +4,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch, login, fx, quitLikeUser } from "./helpers.js";
+import { launch, login, fx, quitLikeUser, sendAs } from "./helpers.js";
 
 const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
@@ -190,6 +190,35 @@ describe("notifications turned off for the whole account on the server", () => {
       await warning.locator("button").click();
       await expect.poll(async () => (await master("GET")).enabled, { timeout: 15000 }).toBe(false);
       await expect.poll(() => warning.count()).toBe(0);
+      expect(s.errors).toEqual([]);
+    } finally { await s.close(); s.cleanup(); }
+  });
+});
+
+describe("account set to \"mentions only\" (the server counts nothing)", () => {
+  const RULES = [".m.rule.message", ".m.rule.encrypted", ".m.rule.room_one_to_one", ".m.rule.encrypted_room_one_to_one"];
+  const rule = (id, method = "GET", body) => fetch(`${fx().hs}/_matrix/client/v3/pushrules/global/underride/${id}/actions`, {
+    method, headers: { Authorization: "Bearer " + fx().users.frank.token, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }).then((r) => r.json());
+
+  it("unread messages still show the room in bold with a dot; the preferences switch the account to every message", async () => {
+    for (const id of RULES) await rule(id, "PUT", { actions: [] });
+    await sendAs(fx().users.bob, fx().rooms.quiet, { msgtype: "m.text", body: "no notification for this one" });
+    const s = await launch();
+    try {
+      await login(s.page, fx().users.frank);
+      const item = s.page.locator(`#room-list .sb-item[data-room="${fx().rooms.quiet}"]`);
+      await expect.poll(() => item.getAttribute("class"), { timeout: 20000 }).toContain("unread");
+      expect(await item.locator(".badge.dot").count()).toBe(1);                  // a dot, no count
+      await s.page.click("#nb-me");
+      await s.page.click("#ctxmenu >> text=Preferences");
+      const sel = s.page.locator('.modal select[aria-label="Notifications for this account"]');
+      await expect.poll(() => sel.inputValue(), { timeout: 10000 }).toBe("mentions");
+      await sel.selectOption("all");
+      for (const id of RULES) await expect.poll(async () => (await rule(id)).actions || [], { timeout: 15000 }).toContain("notify");
+      await s.page.click(".modal footer .btn.primary");
+      // a new message now counts (badge with a number)
+      await sendAs(fx().users.bob, fx().rooms.quiet, { msgtype: "m.text", body: "this one notifies" });
+      await expect.poll(() => item.locator(".badge:not(.dot)").textContent().catch(() => ""), { timeout: 20000 }).toMatch(/\d/);
       expect(s.errors).toEqual([]);
     } finally { await s.close(); s.cleanup(); }
   });

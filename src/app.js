@@ -528,9 +528,9 @@ function renderSyncState() {
   if (!s) return;
   const down = accounts.filter((a) => a.syncState === "ERROR" || a.syncState === "RECONNECTING");
   s.className = "sb-footer" + (down.length ? " off" : "");
-  s.innerHTML = down.length ? `<span class="dot"></span>Reconnexion : ${esc(down.map(accLabel).join(", "))}…`
+  s.innerHTML = down.length ? `<span class="dot"></span>${esc(T("Reconnecting: {0}…", down.map(accLabel).join(", ")))}`
     : multi() ? T("<span class=\"dot\"></span>{0} accounts connected", accounts.length) : T("<span class=\"dot\"></span>Connected to {0}", esc(accounts[0]?.client?.getDomain() || ""));
-  if (appVersion) s.insertAdjacentHTML("beforeend", `<span class="sb-version" title="Version de pticha">v${esc(appVersion)}</span>`);
+  if (appVersion) s.insertAdjacentHTML("beforeend", `<span class="sb-version" title="${esc(T("pticha version"))}">v${esc(appVersion)}</span>`);
 }
 
 function bindClientEvents(acc) {
@@ -733,13 +733,29 @@ function lastActivity(room) {
 }
 const markedUnread = (room) => !!(room.getAccountData("m.marked_unread")?.getContent()?.unread || room.getAccountData("com.famedly.marked_unread")?.getContent()?.unread);
 
+/**
+ * Unread messages that notify nobody (account or room set to "mentions only": the server counts nothing).
+ * The room still shows in bold with a dot, like in other clients; not for a room whose notifications are off.
+ */
+function unseenActivity(room) {
+  if (roomNotifLevel(room) === "mute") return false;
+  const my = roomClient(room).getUserId();
+  const evs = room.getLiveTimeline().getEvents();
+  for (let i = evs.length - 1; i >= 0; i--) {
+    const e = evs[i];
+    if (!isMessageEvent(e) || e.getId()?.startsWith("~")) continue;
+    return e.getSender() !== my && !room.hasUserReadEvent(my, e.getId());
+  }
+  return false;
+}
 function unreadInfo(room) {
   const total = room.getUnreadNotificationCount(sdk.NotificationCountType.Total) || 0;
   const highlight = room.getUnreadNotificationCount(sdk.NotificationCountType.Highlight) || 0;
   const threads = room.hasThreadUnreadNotification?.() ? 1 : 0;
   const marked = markedUnread(room);
+  const activity = !total && unseenActivity(room);
   const variant = highlight ? "danger" : threads && total ? "primary" : "secondary";
-  return { total, highlight, threads, marked, variant, any: total > 0 || marked };
+  return { total, highlight, threads, marked, activity, variant, any: total > 0 || marked || activity };
 }
 
 function roomNotifLevel(room) {
@@ -992,7 +1008,7 @@ function roomItem(room, info) {
   const cached = roomItemCache.get(room.roomId);
   if (cached && cached.sig === sig) return cached.node;
 
-  const srLabel = [info.name, invite ? T("Invited") : null, u.total ? tp(u.total, "{0} unread", "{0} unread") : u.marked ? T("marked unread") : null,
+  const srLabel = [info.name, invite ? T("Invited") : null, u.total ? tp(u.total, "{0} unread", "{0} unread") : u.marked ? T("marked unread") : u.activity ? T("unread messages") : null,
     u.highlight ? tp(u.highlight, "{0} mention", "{0} mentions") : null, draft ? T("draft") : null, muted ? T("notifications off") : null].filter(Boolean).join(", ");
   const item = el("div", { class: `sb-item ${mode}` + (active ? " active" : "") + (u.any || invite ? " unread" : ""), role: "listitem", tabindex: "0",
     "aria-label": srLabel, "aria-current": active ? "true" : null,
@@ -1008,7 +1024,8 @@ function roomItem(room, info) {
   const name = el("span", { class: "sb-name" }, info.name);
   const badge = invite ? el("span", { class: "badge warning" }, "!") :
     u.total ? el("span", { class: "badge " + u.variant, title: u.highlight ? `${u.highlight} mention(s)` : T("{0} unread message(s)", u.total) }, badgeLabel(u.total, u.highlight > 0)) :
-    u.marked ? el("span", { class: "badge dot", title: T("Marked as unread") }) : null;
+    u.marked ? el("span", { class: "badge dot", title: T("Marked as unread") }) :
+    u.activity ? el("span", { class: "badge dot", title: T("Unread messages (no notification)") }) : null;
   const mutedEl = muted ? el("span", { class: "sb-icon", title: T("Notifications off"), html: icon("bell", 14) }) : null;
   const draftEl = draft ? el("span", { class: "sb-icon sb-draft", title: T("Draft in progress"), "aria-label": T("Draft in progress"), html: icon("edit", 14) }) : null;
   const menuBtn = el("button", { class: "sb-menu", title: T("Options"), html: icon("kebab", 16), onclick: (e) => { e.stopPropagation(); menuAt(e.currentTarget, roomMenuItems(room)); } });
@@ -3715,6 +3732,39 @@ async function checkServerNotifications(acc) {
   ], [[T("Later"), "secondary", false], [T("Turn back on"), "primary", true]]);
   if (yes) await enableServerNotifications(acc);
 }
+// ----- Account notification level: every message, or mentions only (push rules of the account) -----
+const MESSAGE_RULES = [".m.rule.message", ".m.rule.encrypted", ".m.rule.room_one_to_one", ".m.rule.encrypted_room_one_to_one"];
+function accountNotifLevel(acc) {
+  const rules = acc.client.pushRules?.global?.underride || [];
+  const on = MESSAGE_RULES.map((id) => rules.find((r) => r.rule_id === id)).filter(Boolean).map((r) => r.enabled !== false && r.actions?.includes("notify"));
+  return !on.length || on.every(Boolean) ? "all" : on.some(Boolean) ? "custom" : "mentions";
+}
+async function setAccountNotifLevel(acc, level) {
+  try {
+    for (const id of MESSAGE_RULES) {
+      const actions = level === "all" ? ["notify", ...(id.includes("one_to_one") ? [{ set_tweak: "sound", value: "default" }] : [])] : [];
+      try {
+        await acc.client.setPushRuleActions("global", "underride", id, actions);
+        if (level === "all") await acc.client.setPushRuleEnabled("global", "underride", id, true);
+      } catch (e) { if (e.errcode !== "M_NOT_FOUND") throw e; }     // rule unknown to this server
+    }
+    acc.client.pushRules = await acc.client.getPushRules();
+    toast(T("Notification setting saved."), "ok");
+    scheduleRoomList();
+  } catch (e) { toast(e.data?.error || e.message, true); }
+}
+function accountNotifSection() {
+  return accounts.map((acc) => {
+    const level = accountNotifLevel(acc);
+    const sel = el("select", { "aria-label": multi() ? T("Notifications for {0}", accLabel(acc)) : T("Notifications for this account") },
+      el("option", { value: "all" }, T("Every message")), el("option", { value: "mentions" }, T("Mentions only")),
+      level === "custom" ? el("option", { value: "custom", disabled: true }, T("Custom (set in another application)")) : null);
+    sel.value = level;
+    sel.addEventListener("change", () => setAccountNotifLevel(acc, sel.value));
+    return el("label", {}, multi() ? T("Notifications for {0}", accLabel(acc)) : T("Notifications for this account"), sel,
+      el("div", { class: "hint" }, T("Stored on the server: also applies to your other applications. Rooms can be set separately.")));
+  });
+}
 /** Preferences: one warning per account whose notifications are off on the server. */
 function serverNotificationsSection() {
   return accounts.filter(serverNotificationsOff).map((acc) => {
@@ -3738,6 +3788,7 @@ async function prefsModal() {
     ...appearanceSection(),
     el("label", {}, T("Sending messages"), enterSel),
     ...serverNotificationsSection(),
+    ...accountNotifSection(),
     row("notifications", T("Desktop notifications"), T("Show a notification for new messages.")),
     row("sound", T("Notification sound"), T("Play a sound when a message arrives.")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),
