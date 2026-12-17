@@ -33,9 +33,11 @@ describe("polls", () => {
 
   it("a vote from another user (another client, standard format) is counted", async () => {
     // the most recent poll of the room (other tests added many messages there)
-    const { chunk } = await api(`/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/messages?dir=b&limit=200`);
-    const start = chunk.find((e) => e.type === "m.poll.start" && e.content?.["m.poll.start"]?.question?.["m.text"] === "Which date for the meeting?");
-    expect(start).toBeTruthy();
+    // (the card shows the local echo first: wait for the poll to be on the server)
+    const findStart = async () => (await api(`/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/messages?dir=b&limit=500`)).chunk
+      .find((e) => e.type === "m.poll.start" && e.content?.["m.poll.start"]?.question?.["m.text"] === "Which date for the meeting?");
+    await expect.poll(findStart, { timeout: 20000 }).toBeTruthy();
+    const start = await findStart();
     const tuesday = start.content["m.poll.start"].answers.find((a) => a["m.text"] === "Tuesday").id;
     await api(`/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/send/m.poll.response/${randomBytes(6).toString("hex")}`, {
       method: "PUT", body: JSON.stringify({ "m.relates_to": { rel_type: "m.reference", event_id: start.event_id }, "m.poll.response": { answers: [tuesday] } }) });
