@@ -1,6 +1,6 @@
 // Administration panel: calls to the Synapse admin API
 import { describe, it, expect, vi } from "vitest";
-import { AdminApi, AdminError, generatePassword, userBadges } from "../../src/admin.js";
+import { AdminApi, AdminError, generatePassword, userBadges, parseMxc, humanSize } from "../../src/admin.js";
 
 const fakeFetch = (status = 200, body = {}) => vi.fn(async () => ({ ok: status < 400, status, text: async () => JSON.stringify(body) }));
 
@@ -64,6 +64,31 @@ describe("admin API: every call (method, path, body)", () => {
     [(a) => a.purgeStatus("p1"), "GET", "/_synapse/admin/v1/purge_history_status/p1"],
     [(a) => a.joinUser("#a:hs", U), "POST", "/_synapse/admin/v1/join/%23a%3Ahs", { user_id: U }],
     [(a) => a.makeRoomAdmin(R, U), "POST", `/_synapse/admin/v1/rooms/${r}/make_room_admin`, { user_id: U }],
+    [(a) => a.listReports({ userId: U }), "GET", "/_synapse/admin/v1/event_reports"],
+    [(a) => a.getReport("12"), "GET", "/_synapse/admin/v1/event_reports/12"],
+    [(a) => a.deleteReport("12"), "DELETE", "/_synapse/admin/v1/event_reports/12"],
+    [(a) => a.redactUserEvents(U, [R], "spam"), "POST", `/_synapse/admin/v1/user/${u}/redact`, { rooms: [R], reason: "spam" }],
+    [(a) => a.redactUserEvents(U), "POST", `/_synapse/admin/v1/user/${u}/redact`, { rooms: [] }],
+    [(a) => a.userMedia(U), "GET", `/_synapse/admin/v1/users/${u}/media`],
+    [(a) => a.roomMedia(R), "GET", `/_synapse/admin/v1/room/${r}/media`],
+    [(a) => a.quarantineMedia("hs", "abc"), "POST", "/_synapse/admin/v1/media/quarantine/hs/abc", {}],
+    [(a) => a.quarantineMedia("hs", "abc", false), "POST", "/_synapse/admin/v1/media/unquarantine/hs/abc", {}],
+    [(a) => a.quarantineRoomMedia(R), "POST", `/_synapse/admin/v1/room/${r}/media/quarantine`, {}],
+    [(a) => a.quarantineUserMedia(U), "POST", `/_synapse/admin/v1/user/${u}/media/quarantine`, {}],
+    [(a) => a.protectMedia("abc"), "POST", "/_synapse/admin/v1/media/protect/abc", {}],
+    [(a) => a.protectMedia("abc", false), "POST", "/_synapse/admin/v1/media/unprotect/abc", {}],
+    [(a) => a.deleteMedia("hs", "abc"), "DELETE", "/_synapse/admin/v1/media/hs/abc"],
+    [(a) => a.deleteUserMedia(U), "DELETE", `/_synapse/admin/v1/users/${u}/media`],
+    [(a) => a.purgeRemoteMediaCache(99), "POST", "/_synapse/admin/v1/purge_media_cache", {}],
+    [(a) => a.usersMediaStats(), "GET", "/_synapse/admin/v1/statistics/users/media"],
+    [(a) => a.roomsDatabaseStats(), "GET", "/_synapse/admin/v1/statistics/database/rooms"],
+    [(a) => a.listDestinations({ search: "x" }), "GET", "/_synapse/admin/v1/federation/destinations"],
+    [(a) => a.destinationRooms("other.org"), "GET", "/_synapse/admin/v1/federation/destinations/other.org/rooms"],
+    [(a) => a.resetDestination("other.org"), "POST", "/_synapse/admin/v1/federation/destinations/other.org/reset_connection", {}],
+    [(a) => a.listRegistrationTokens(), "GET", "/_synapse/admin/v1/registration_tokens"],
+    [(a) => a.createRegistrationToken({ uses_allowed: 3 }), "POST", "/_synapse/admin/v1/registration_tokens/new", { uses_allowed: 3 }],
+    [(a) => a.updateRegistrationToken("tok", { uses_allowed: null }), "PUT", "/_synapse/admin/v1/registration_tokens/tok", { uses_allowed: null }],
+    [(a) => a.deleteRegistrationToken("tok"), "DELETE", "/_synapse/admin/v1/registration_tokens/tok"],
   ];
   it.each(cases.map((c, i) => [i, ...c]))("call %i", async (_i, call, method, path, body) => {
     const f = fakeFetch(200, {});
@@ -73,6 +98,17 @@ describe("admin API: every call (method, path, body)", () => {
     expect(url.split("?")[0]).toBe("https://hs" + path);
     expect(opts.method).toBe(method);
     if (body) expect(JSON.parse(opts.body)).toEqual(body); else expect(opts.body).toBeUndefined();
+  });
+});
+
+describe("media preview", () => {
+  it("thumbnail with the admin token, no cache; null when unavailable", async () => {
+    const blob = new Blob(["img"]);
+    const f = vi.fn(async () => ({ ok: true, blob: async () => blob }));
+    expect(await new AdminApi("https://hs", "t", f).mediaThumbnail("hs", "abc")).toBe(blob);
+    expect(f.mock.calls[0][0]).toBe("https://hs/_matrix/client/v1/media/thumbnail/hs/abc?width=160&height=160&method=scale");
+    expect(f.mock.calls[0][1]).toMatchObject({ cache: "no-store", headers: { Authorization: "Bearer t" } });
+    expect(await new AdminApi("https://hs", "t", vi.fn(async () => ({ ok: false }))).mediaThumbnail("hs", "abc")).toBeNull();
   });
 });
 
@@ -93,6 +129,14 @@ describe("helpers", () => {
     expect(a).toHaveLength(20);
     expect(a).toMatch(/^[A-Za-z0-9\-_.!?]+$/);
     expect(a).not.toBe(b);
+  });
+  it("Matrix media addresses and sizes", () => {
+    expect(parseMxc("mxc://hs.example/AbC_1-2")).toEqual(["hs.example", "AbC_1-2"]);
+    expect(parseMxc("https://x/y")).toBeNull();
+    expect(parseMxc(null)).toBeNull();
+    expect(humanSize(512)).toBe("512 B");
+    expect(humanSize(1536)).toBe("1.5 KB");
+    expect(humanSize(5 * 1024 ** 3, ["o", "Ko", "Mo", "Go", "To"])).toBe("5.0 Go");
   });
   it("account badges", () => {
     expect(userBadges({ admin: 1, deactivated: 1, shadow_banned: true, suspended: true, is_guest: 1, user_type: "bot" })).toEqual(["admin", "deactivated", "suspended", "shadow-banned", "guest", "bot"]);

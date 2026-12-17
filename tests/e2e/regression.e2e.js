@@ -166,7 +166,8 @@ describe("editing a message several times", () => {
 
 describe("images sent by other clients", () => {
   // 1×1 GIF uploaded to the test server
-  const GIF = Buffer.from("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==", "base64");
+  // (unique bytes: Synapse quarantines on upload a file identical to one already quarantined)
+  const GIF = Buffer.concat([Buffer.from("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==", "base64"), Buffer.from(String(Math.random()))]);
   let mxc;
   beforeAll(async () => {
     const r = await fetch(`${fx().hs}/_matrix/media/v3/upload?filename=a.gif`, { method: "POST", body: GIF,

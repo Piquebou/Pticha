@@ -2,7 +2,7 @@
 // Calls the Synapse admin API through AdminApi; every destructive action is confirmed.
 import { el, modal, confirmModal, toast, KEEP, fmtTime, fmtDay } from "./util.js";
 import { t as T, tp } from "./i18n.js";
-import { generatePassword, userBadges } from "./admin.js";
+import { generatePassword, userBadges, parseMxc, humanSize } from "./admin.js";
 
 const PAGE = 50;
 const fmtDate = (ts) => (ts ? `${fmtDay(ts)} ${fmtTime(ts)}` : "—");
@@ -20,9 +20,11 @@ export function openAdminPanel({ api, me, onLeave }) {
   const show = (name) => {
     for (const b of tabs.children) b.setAttribute("aria-selected", String(b.dataset.tab === name));
     view.replaceChildren(el("div", { class: "tl-info" }, T("Loading…")));
-    ({ server: serverTab, users: usersTab, rooms: roomsTab })[name](view, api, me).catch((e) => view.replaceChildren(el("div", { class: "error" }, errText(e))));
+    ({ server: serverTab, users: usersTab, rooms: roomsTab, reports: reportsTab, stats: statsTab, federation: federationTab, tokens: tokensTab })[name](view, api, me)
+      .catch((e) => view.replaceChildren(el("div", { class: "error" }, errText(e))));
   };
-  for (const [k, l] of [["server", T("Server")], ["users", T("Users")], ["rooms", T("Rooms")]]) {
+  for (const [k, l] of [["server", T("Server")], ["users", T("Users")], ["rooms", T("Rooms")], ["reports", T("Reports")], ["stats", T("Statistics")],
+    ["federation", T("Federation")], ["tokens", T("Registration tokens")]]) {
     tabs.append(el("button", { class: "adm-tab", role: "tab", "data-tab": k, onclick: () => show(k) }, l));
   }
   show("server");
@@ -81,7 +83,8 @@ function pagedList(view, { placeholder, load, row, toolbar = [] }) {
 
 const badge = (kind) => el("span", { class: "adm-badge " + kind }, ({
   admin: T("admin"), deactivated: T("deactivated"), suspended: T("suspended"), "shadow-banned": T("shadow-banned"), guest: T("guest"), bot: T("bot"),
-  encrypted: T("encrypted"), public: T("public"), blocked: T("blocked"),
+  encrypted: T("encrypted"), public: T("public"), blocked: T("blocked"), quarantined: T("quarantined"), protected: T("protected"),
+  reachable: T("reachable"), unreachable: T("unreachable"), expired: T("expired"),
 })[kind] || kind);
 
 // ---------- users ----------
@@ -140,6 +143,11 @@ async function userDetail(view, api, me, userId, back) {
       if (!u.shadow_banned && !(await confirmModal(T("Shadow-ban"), T("The messages of {0} will seem sent to them but reach nobody.", userId), T("Shadow-ban"), true))) return false;
       await api.shadowBan(userId, !u.shadow_banned);
     }, self || u.deactivated),
+    act(T("Delete all their messages"), "secondary-danger", async () => {
+      if (!(await confirmModal(T("Delete all their messages"), T("Every message of {0} is deleted for everyone, in every room of this server. This cannot be undone.", userId), T("Delete"), true))) return false;
+      await api.redactUserEvents(userId);
+      toast(T("Deletion started."), "ok");
+    }, self),
     u.deactivated
       ? act(T("Reactivate"), "primary", () => reactivate(api, userId))
       : act(T("Deactivate"), "secondary-danger", () => deactivate(api, userId), self));
@@ -177,7 +185,53 @@ async function userDetail(view, api, me, userId, back) {
     el("h4", {}, T("Devices"), " ", el("small", {}, String((devs.devices || []).length))),
     devices,
     el("h4", {}, T("Rooms"), " ", el("small", {}, String((rooms.joined_rooms || []).length))),
-    roomList);
+    roomList,
+    el("h4", {}, T("Media")),
+    userMediaSection(api, userId));
+}
+
+/** Media uploaded by a user: preview, quarantine, protection, deletion (one by one or all). */
+function userMediaSection(api, userId) {
+  const box = el("div", {});
+  const load = async () => {
+    box.replaceChildren(el("div", { class: "tl-info" }, T("Loading…")));
+    const r = await api.userMedia(userId, { limit: 100 });
+    const media = r.media || [];
+    const server = userId.split(":").slice(1).join(":");
+    const act = (label, cls, fn) => el("button", { class: "btn small " + cls, onclick: async () => { try { if ((await fn()) !== false) load(); } catch (e) { toast(errText(e), true); } } }, label);
+    const rows = media.map((m) => {
+      const prev = el("span", { class: "adm-thumb" });
+      const row = el("div", { class: "adm-row static" }, prev,
+        el("span", { class: "adm-main" }, el("b", {}, m.upload_name || m.media_id), el("small", {}, `${m.media_type || "?"} · ${humanSize(m.media_length, [T("B"), T("KB"), T("MB"), T("GB"), "TB"])} · ${fmtDate(m.created_ts)}`)),
+        el("span", { class: "adm-badges" }, m.quarantined_by ? badge("quarantined") : null, m.safe_from_quarantine ? badge("protected") : null),
+        /^image\//.test(m.media_type || "") && !m.quarantined_by ? el("button", { class: "btn small secondary", onclick: async (e) => {
+          e.currentTarget.remove();
+          const b = await api.mediaThumbnail(server, m.media_id).catch(() => null);
+          if (b) prev.append(el("img", { src: URL.createObjectURL(b), alt: m.upload_name || "" }));
+        } }, T("Preview")) : null,
+        act(m.quarantined_by ? T("Release") : T("Quarantine"), "secondary", () => api.quarantineMedia(server, m.media_id, !m.quarantined_by)),
+        act(m.safe_from_quarantine ? T("Unprotect") : T("Protect"), "secondary", () => api.protectMedia(m.media_id, !m.safe_from_quarantine)),
+        act(T("Delete"), "secondary-danger", async () => {
+          if (!(await confirmModal(T("Delete the media"), T("The file is deleted from the server; messages that show it will show an error. This cannot be undone."), T("Delete"), true))) return false;
+          await api.deleteMedia(server, m.media_id);
+        }));
+      return row;
+    });
+    box.replaceChildren(
+      el("small", { class: "adm-count" }, tp(r.total ?? media.length, "{0} file", "{0} files")),
+      el("div", { class: "cb-actions" },
+        act(T("Quarantine all their media"), "secondary", async () => {
+          if (!(await confirmModal(T("Quarantine all their media"), T("Their files can no longer be downloaded by anyone (protected files excepted)."), T("Quarantine"), true))) return false;
+          await api.quarantineUserMedia(userId);
+        }),
+        act(T("Delete all their media"), "secondary-danger", async () => {
+          if (!(await confirmModal(T("Delete all their media"), T("Every file uploaded by {0} is deleted from the server. This cannot be undone.", userId), T("Delete"), true))) return false;
+          await api.deleteUserMedia(userId);
+        })),
+      el("div", { class: "adm-list" }, ...rows, rows.length ? null : el("div", { class: "tl-info" }, T("No media"))));
+  };
+  load().catch((e) => box.replaceChildren(el("div", { class: "error" }, errText(e))));
+  return box;
 }
 
 async function resetPassword(api, userId) {
@@ -256,8 +310,171 @@ async function roomDetail(view, api, roomId, back) {
       }),
       act(T("Purge the history"), "secondary-danger", () => purgeHistory(api, roomId)),
       act(T("Delete the room"), "danger", async () => { if ((await deleteRoom(api, roomId)) === false) return false; back(); return false; })),
+    el("h4", {}, T("Media")),
+    roomMediaSection(api, roomId),
     el("h4", {}, T("Members"), " ", el("small", {}, String((members.members || []).length))),
     el("div", { class: "adm-list" }, ...(members.members || []).slice(0, 500).map((m) => el("div", { class: "adm-row static" }, el("span", { class: "adm-main" }, el("small", {}, m))))));
+}
+
+function roomMediaSection(api, roomId) {
+  const box = el("div", { class: "adm-bar" }, el("small", {}, T("Loading…")));
+  api.roomMedia(roomId).then((r) => {
+    box.replaceChildren(el("small", { class: "adm-count" }, T("{0} files from this server, {1} from other servers", (r.local || []).length, (r.remote || []).length)),
+      el("button", { class: "btn small secondary", disabled: !(r.local || []).length && !(r.remote || []).length, onclick: async () => {
+        if (!(await confirmModal(T("Quarantine the room's media"), T("The files shared in this room can no longer be downloaded by anyone (protected files excepted)."), T("Quarantine"), true))) return;
+        try { const q = await api.quarantineRoomMedia(roomId); toast(T("{0} files quarantined.", q.num_quarantined ?? ""), "ok"); } catch (e) { toast(errText(e), true); }
+      } }, T("Quarantine the room's media")));
+  }).catch((e) => box.replaceChildren(el("small", { class: "error" }, errText(e))));
+  return box;
+}
+
+// ---------- reports ----------
+async function reportsTab(view, api, me) {
+  pagedList(view, {
+    placeholder: T("Filter by the person who reported (ID)"),
+    load: async (from, q) => {
+      const r = await api.listReports({ from, limit: PAGE, userId: q || undefined });
+      return { items: r.event_reports || [], next: r.next_token, total: r.total };
+    },
+    row: (r) => el("button", { class: "adm-row", role: "listitem", onclick: () => reportDetail(view, api, me, r.id, () => reportsTab(view, api, me)) },
+      el("span", { class: "adm-main" }, el("b", {}, r.reason || T("No reason given")), el("small", {}, T("{0} reported a message of {1} in {2}", r.user_id, r.sender, r.name || r.canonical_alias || r.room_id))),
+      el("small", { class: "adm-meta" }, fmtDate(r.received_ts))),
+  });
+}
+
+async function reportDetail(view, api, me, id, back) {
+  view.replaceChildren(el("div", { class: "tl-info" }, T("Loading…")));
+  const r = await api.getReport(id);
+  const ev = r.event_json || {};
+  const body = ev.type === "m.room.encrypted" ? T("(encrypted message: content not readable by the server)") : ev.content?.body ?? JSON.stringify(ev.content || {});
+  const act = (label, cls, fn) => el("button", { class: "btn small " + cls, onclick: async () => { try { await fn(); } catch (e) { toast(errText(e), true); } } }, label);
+  view.replaceChildren(
+    el("button", { class: "btn small secondary adm-back", onclick: back }, "← " + T("Reports")),
+    el("div", { class: "adm-head" }, el("h3", {}, r.reason || T("No reason given")), el("small", {}, fmtDate(r.received_ts))),
+    el("div", { class: "adm-fields" },
+      el("div", {}, el("b", {}, T("Reported by")), " ", r.user_id),
+      el("div", {}, el("b", {}, T("Author of the message")), " ", r.sender),
+      el("div", {}, el("b", {}, T("Room")), " ", r.name || r.canonical_alias || r.room_id),
+      r.score !== undefined && r.score !== null ? el("div", {}, el("b", {}, T("Severity")), " ", String(r.score)) : null),
+    el("h4", {}, T("Reported message")),
+    el("pre", { class: "adm-quote" }, String(body).slice(0, 5000)),
+    el("div", { class: "cb-actions" },
+      act(T("Author's account"), "secondary", () => userDetail(view, api, me, r.sender, () => reportDetail(view, api, me, id, back))),
+      act(T("Room"), "secondary", () => roomDetail(view, api, r.room_id, () => reportDetail(view, api, me, id, back))),
+      act(T("Delete the author's messages in this room"), "secondary-danger", async () => {
+        if (!(await confirmModal(T("Delete the author's messages in this room"), T("Every message of {0} in this room is deleted for everyone. This cannot be undone.", r.sender), T("Delete"), true))) return;
+        await api.redactUserEvents(r.sender, [r.room_id], r.reason || undefined);
+        toast(T("Deletion started."), "ok");
+      }),
+      act(T("Close the report"), "primary", async () => { await api.deleteReport(id); toast(T("Report closed."), "ok"); back(); })));
+}
+
+// ---------- statistics ----------
+async function statsTab(view, api) {
+  const units = [T("B"), T("KB"), T("MB"), T("GB"), "TB"];
+  const usersBox = el("div", {}), roomsBox = el("div", { class: "adm-list" });
+  const days = el("input", { type: "number", min: "1", value: "90", "aria-label": T("Days"), style: { width: "80px" } });
+  view.replaceChildren(
+    el("h4", {}, T("Media space per user")), usersBox,
+    el("h4", {}, T("Largest rooms in the database")), roomsBox,
+    el("h4", {}, T("Copies of other servers' media")),
+    el("div", { class: "adm-bar" }, el("span", {}, T("Remove the copies not used for")), days, el("span", {}, T("days")),
+      el("button", { class: "btn small secondary-danger", onclick: async () => {
+        const n = Math.max(1, +days.value || 90);
+        if (!(await confirmModal(T("Remove the copies of other servers' media"), T("Copies not used for {0} days are removed; they are downloaded again when needed.", n), T("Remove"), true))) return;
+        try { const r = await api.purgeRemoteMediaCache(Date.now() - n * 864e5); toast(tp(r.deleted || 0, "{0} file removed", "{0} files removed"), "ok"); } catch (e) { toast(errText(e), true); }
+      } }, T("Remove"))));
+  pagedList(usersBox, {
+    placeholder: T("Search a user (name or ID)"),
+    load: async (from, q) => {
+      const r = await api.usersMediaStats({ from, limit: PAGE, search: q || undefined });
+      return { items: r.users || [], next: r.next_token, total: r.total };
+    },
+    row: (u) => el("div", { class: "adm-row static", role: "listitem" },
+      el("span", { class: "adm-main" }, el("b", {}, u.displayname || u.user_id), el("small", {}, u.user_id)),
+      el("small", { class: "adm-meta" }, `${tp(u.media_count || 0, "{0} file", "{0} files")} · ${humanSize(u.media_length, units)}`)),
+  });
+  const rooms = ((await api.roomsDatabaseStats().catch(() => ({ rooms: [] }))).rooms || []).sort((a, b) => b.estimated_size - a.estimated_size).slice(0, 20);
+  roomsBox.replaceChildren(...rooms.map((r) => {
+    const row = el("div", { class: "adm-row static" }, el("span", { class: "adm-main" }, el("b", {}, r.room_id), el("small", {}, "")), el("small", { class: "adm-meta" }, humanSize(r.estimated_size, units)));
+    api.getRoom(r.room_id).then((d) => { if (d.name || d.canonical_alias) { row.querySelector("b").textContent = d.name || d.canonical_alias; row.querySelector("small").textContent = r.room_id; } }).catch(() => {});
+    return row;
+  }), rooms.length ? null : el("div", { class: "tl-info" }, T("No result")));
+}
+
+// ---------- federation ----------
+async function federationTab(view, api) {
+  pagedList(view, {
+    placeholder: T("Search a server"),
+    load: async (from, q) => {
+      const r = await api.listDestinations({ from, limit: PAGE, search: q || undefined });
+      return { items: r.destinations || [], next: r.next_token, total: r.total };
+    },
+    row: (d) => {
+      const down = !!d.failure_ts;
+      return el("button", { class: "adm-row", role: "listitem", onclick: () => destinationDetail(view, api, d, () => federationTab(view, api)) },
+        el("span", { class: "adm-main" }, el("b", {}, d.destination), el("small", {}, down ? T("Unreachable since {0}", fmtDate(d.failure_ts)) : T("Reachable"))),
+        el("span", { class: "adm-badges" }, badge(down ? "unreachable" : "reachable")));
+    },
+  });
+}
+
+async function destinationDetail(view, api, d, back) {
+  view.replaceChildren(el("div", { class: "tl-info" }, T("Loading…")));
+  const rooms = (await api.destinationRooms(d.destination).catch(() => ({ rooms: [] }))).rooms || [];
+  view.replaceChildren(
+    el("button", { class: "btn small secondary adm-back", onclick: back }, "← " + T("Federation")),
+    el("div", { class: "adm-head" }, el("h3", {}, d.destination), el("span", { class: "adm-badges" }, badge(d.failure_ts ? "unreachable" : "reachable"))),
+    el("div", { class: "adm-fields" },
+      el("div", {}, el("b", {}, T("Last failure")), " ", fmtDate(d.failure_ts)),
+      el("div", {}, el("b", {}, T("Next attempt")), " ", d.retry_last_ts && d.retry_interval ? fmtDate(d.retry_last_ts + d.retry_interval) : "—")),
+    el("div", { class: "cb-actions" }, el("button", { class: "btn small primary", disabled: !d.failure_ts, onclick: async () => {
+      try { await api.resetDestination(d.destination); toast(T("Connection retried."), "ok"); } catch (e) { toast(errText(e), true); }
+    } }, T("Retry now"))),
+    el("h4", {}, T("Shared rooms"), " ", el("small", {}, String(rooms.length))),
+    el("div", { class: "adm-list" }, ...rooms.slice(0, 200).map((r) => el("div", { class: "adm-row static" }, el("span", { class: "adm-main" }, el("small", {}, r.room_id)))),
+      rooms.length ? null : el("div", { class: "tl-info" }, T("No room"))));
+}
+
+// ---------- registration tokens ----------
+async function tokensTab(view, api) {
+  const r = await api.listRegistrationTokens();
+  const reload = () => tokensTab(view, api).catch((e) => toast(errText(e), true));
+  const rows = (r.registration_tokens || []).map((t) => el("div", { class: "adm-row static" },
+    el("span", { class: "adm-main" }, el("b", { class: "adm-token" }, t.token),
+      el("small", {}, [T("{0} used", t.completed ?? 0) + (t.uses_allowed !== null && t.uses_allowed !== undefined ? " / " + t.uses_allowed : ""),
+        t.pending ? T("{0} in progress", t.pending) : null, t.expiry_time ? T("expires {0}", fmtDate(t.expiry_time)) : T("no expiry")].filter(Boolean).join(" · "))),
+    t.expiry_time && t.expiry_time < Date.now() ? badge("expired") : null,
+    el("button", { class: "btn small secondary", onclick: async () => { await navigator.clipboard.writeText(t.token); toast(T("Token copied."), "ok"); } }, T("Copy")),
+    el("button", { class: "btn small secondary-danger", onclick: async () => {
+      if (!(await confirmModal(T("Delete the token"), T("The token {0} can no longer be used to create an account.", t.token), T("Delete"), true))) return;
+      try { await api.deleteRegistrationToken(t.token); reload(); } catch (e) { toast(errText(e), true); }
+    } }, T("Delete"))));
+  view.replaceChildren(
+    el("div", { class: "adm-bar" }, el("small", { class: "adm-count" }, T("Tokens allow creating an account when the server requires one.")),
+      el("button", { class: "btn small primary", onclick: async () => { if (await createToken(api)) reload(); } }, T("Create a token"))),
+    el("div", { class: "adm-list" }, ...rows, rows.length ? null : el("div", { class: "tl-info" }, T("No token"))));
+}
+
+async function createToken(api) {
+  const token = el("input", { placeholder: T("Optional (random)"), "aria-label": T("Token") });
+  const uses = el("input", { type: "number", min: "1", placeholder: T("Unlimited"), "aria-label": T("Number of uses") });
+  const expiry = el("input", { type: "date", "aria-label": T("Expiry date") });
+  const ok = await modal(T("Create a token"), [
+    el("label", {}, T("Token"), token, el("div", { class: "hint" }, T("Letters, digits, . _ ~ - only."))),
+    el("label", {}, T("Number of uses"), uses),
+    el("label", {}, T("Expiry date"), expiry),
+  ], [[T("Cancel"), "secondary", null], [T("Create"), "primary", () => (!token.value.trim() || /^[A-Za-z0-9._~-]{1,64}$/.test(token.value.trim()) ? true : (toast(T("Letters, digits, . _ ~ - only."), true), KEEP))]]);
+  if (!ok) return false;
+  try {
+    const t = await api.createRegistrationToken({
+      ...(token.value.trim() ? { token: token.value.trim() } : {}),
+      ...(+uses.value > 0 ? { uses_allowed: Math.floor(+uses.value) } : {}),
+      ...(expiry.value ? { expiry_time: new Date(expiry.value + "T23:59:59").getTime() } : {}),
+    });
+    toast(T("Token created: {0}", t.token), "ok");
+    return true;
+  } catch (e) { toast(errText(e), true); return false; }
 }
 
 async function purgeHistory(api, roomId) {

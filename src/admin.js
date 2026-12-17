@@ -102,6 +102,82 @@ export class AdminApi {
   joinUser(roomIdOrAlias, userId) { return this.request("POST", `/_synapse/admin/v1/join/${enc(roomIdOrAlias)}`, { user_id: userId }); }
   /** Gives a local user the highest power level in a room. */
   makeRoomAdmin(roomId, userId) { return this.request("POST", `/_synapse/admin/v1/rooms/${enc(roomId)}/make_room_admin`, { user_id: userId }); }
+
+  // ----- reports (abuse reports sent by users) -----
+  /** Reports, most recent first: { event_reports, next_token, total } */
+  listReports({ from = 0, limit = 50, userId, roomId } = {}) {
+    return this.request("GET", "/_synapse/admin/v1/event_reports", undefined, { from, limit, dir: "b", user_id: userId, room_id: roomId });
+  }
+  getReport(id) { return this.request("GET", `/_synapse/admin/v1/event_reports/${enc(id)}`); }
+  deleteReport(id) { return this.request("DELETE", `/_synapse/admin/v1/event_reports/${enc(id)}`); }
+  /** Redacts (deletes for everyone) the events of a user, optionally in given rooms only. */
+  redactUserEvents(userId, rooms = [], reason) {
+    return this.request("POST", `/_synapse/admin/v1/user/${enc(userId)}/redact`, { rooms, ...(reason ? { reason } : {}) });
+  }
+
+  // ----- media -----
+  /** Media uploaded by a user: { media, next_token, total } */
+  userMedia(userId, { from = 0, limit = 50 } = {}) {
+    return this.request("GET", `/_synapse/admin/v1/users/${enc(userId)}/media`, undefined, { from, limit, order_by: "created_ts", dir: "b" });
+  }
+  /** Media of a room: { local: [mxc], remote: [mxc] } */
+  roomMedia(roomId) { return this.request("GET", `/_synapse/admin/v1/room/${enc(roomId)}/media`); }
+  quarantineMedia(serverName, mediaId, on = true) { return this.request("POST", `/_synapse/admin/v1/media/${on ? "" : "un"}quarantine/${enc(serverName)}/${enc(mediaId)}`, {}); }
+  quarantineRoomMedia(roomId) { return this.request("POST", `/_synapse/admin/v1/room/${enc(roomId)}/media/quarantine`, {}); }
+  quarantineUserMedia(userId) { return this.request("POST", `/_synapse/admin/v1/user/${enc(userId)}/media/quarantine`, {}); }
+  /** Protected media are never quarantined. */
+  protectMedia(mediaId, on = true) { return this.request("POST", `/_synapse/admin/v1/media/${on ? "" : "un"}protect/${enc(mediaId)}`, {}); }
+  deleteMedia(serverName, mediaId) { return this.request("DELETE", `/_synapse/admin/v1/media/${enc(serverName)}/${enc(mediaId)}`); }
+  /** Deletes the media of a user (the most recent page given by from / limit). */
+  deleteUserMedia(userId, { from = 0, limit = 500 } = {}) {
+    return this.request("DELETE", `/_synapse/admin/v1/users/${enc(userId)}/media`, undefined, { from, limit, order_by: "created_ts", dir: "b" });
+  }
+  /** Removes copies of other servers' media not used since a date. Returns { deleted }. */
+  purgeRemoteMediaCache(beforeTs) { return this.request("POST", "/_synapse/admin/v1/purge_media_cache", {}, { before_ts: beforeTs }); }
+
+  /** Thumbnail of a media (moderation preview): a Blob, or null (quarantined, deleted, not an image). */
+  async mediaThumbnail(serverName, mediaId, size = 160) {
+    const res = await this.fetch(`${this.baseUrl}/_matrix/client/v1/media/thumbnail/${enc(serverName)}/${enc(mediaId)}?width=${size}&height=${size}&method=scale`,
+      { cache: "no-store", headers: { Authorization: "Bearer " + this.token } });
+    return res.ok ? res.blob() : null;
+  }
+
+  // ----- statistics -----
+  /** Media usage per user, largest first: { users, next_token, total } */
+  usersMediaStats({ from = 0, limit = 50, search } = {}) {
+    return this.request("GET", "/_synapse/admin/v1/statistics/users/media", undefined, { from, limit, order_by: "media_length", dir: "b", search_term: search });
+  }
+  /** Estimated database size per room: { rooms: [{ room_id, estimated_size }] } */
+  roomsDatabaseStats() { return this.request("GET", "/_synapse/admin/v1/statistics/database/rooms"); }
+
+  // ----- federation -----
+  /** Remote servers this server talks to: { destinations, next_token, total } */
+  listDestinations({ from = 0, limit = 50, search } = {}) {
+    return this.request("GET", "/_synapse/admin/v1/federation/destinations", undefined, { from, limit, destination: search, order_by: "destination" });
+  }
+  destinationRooms(destination) { return this.request("GET", `/_synapse/admin/v1/federation/destinations/${enc(destination)}/rooms`); }
+  /** Retries an unreachable server at once (instead of waiting for the back-off). */
+  resetDestination(destination) { return this.request("POST", `/_synapse/admin/v1/federation/destinations/${enc(destination)}/reset_connection`, {}); }
+
+  // ----- registration tokens -----
+  listRegistrationTokens() { return this.request("GET", "/_synapse/admin/v1/registration_tokens"); }
+  /** New token: { token?, uses_allowed?, expiry_time? } (a random token when none is given). */
+  createRegistrationToken(body = {}) { return this.request("POST", "/_synapse/admin/v1/registration_tokens/new", body); }
+  updateRegistrationToken(token, body) { return this.request("PUT", `/_synapse/admin/v1/registration_tokens/${enc(token)}`, body); }
+  deleteRegistrationToken(token) { return this.request("DELETE", `/_synapse/admin/v1/registration_tokens/${enc(token)}`); }
+}
+
+/** "mxc://server/id" → [server, id], or null. */
+export function parseMxc(mxc) {
+  const m = /^mxc:\/\/([^/]+)\/([A-Za-z0-9_-]+)$/.exec(String(mxc || ""));
+  return m ? [m[1], m[2]] : null;
+}
+
+/** Human size (bytes → KB, MB, GB), decimal point of the interface language given by the caller. */
+export function humanSize(bytes, units = ["B", "KB", "MB", "GB", "TB"]) {
+  let n = Number(bytes) || 0, i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${i ? n.toFixed(1) : n} ${units[i]}`;
 }
 
 /** Random password: 20 characters, letters, digits and symbols, from the cryptographic generator. */

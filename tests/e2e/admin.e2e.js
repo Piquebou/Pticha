@@ -1,6 +1,6 @@
 // Administration panel (server administrators) and debug mode
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx } from "./helpers.js";
+import { launch, login, fx, sendAs } from "./helpers.js";
 
 const adminApi = async (method, path, body) => {
   const r = await fetch(fx().hs + path, { method, headers: { Authorization: "Bearer " + fx().users.root.token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -106,6 +106,66 @@ describe("administration panel (server administrator)", () => {
     await s.page.click(".modal-bg:last-child .modal footer .btn.danger");
     await expect.poll(async () => (await adminApi("GET", `/_synapse/admin/v1/rooms/${encodeURIComponent(room_id)}`)).errcode || "exists", { timeout: 30000, interval: 1000 }).toBe("M_NOT_FOUND");
     expect((await adminApi("GET", `/_synapse/admin/v1/rooms/${encodeURIComponent(room_id)}/block`)).block).toBe(true);
+  });
+
+  it("reports: a reported message is listed with its content; closing it removes it", async () => {
+    const { bob, alice } = fx().users;
+    const eventId = await sendAs(bob, fx().rooms.general, { msgtype: "m.text", body: `report me ${fx().run}` });
+    const r = await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(fx().rooms.general)}/report/${encodeURIComponent(eventId)}`, { method: "POST",
+      headers: { Authorization: "Bearer " + alice.token, "Content-Type": "application/json" }, body: JSON.stringify({ reason: `spam ${fx().run}`, score: -100 }) });
+    expect(r.ok).toBe(true);
+    await tab("reports");
+    const row = panel().locator(".adm-row", { hasText: `spam ${fx().run}` });
+    await row.click({ timeout: 15000 });
+    await expect.poll(() => panel().locator(".adm-quote").textContent(), { timeout: 15000 }).toContain(`report me ${fx().run}`);
+    expect(await panel().textContent()).toContain(bob.userId);
+    await panel().locator("button", { hasText: "Close the report" }).click();
+    await expect.poll(async () => (await adminApi("GET", "/_synapse/admin/v1/event_reports?limit=100")).event_reports.some((x) => x.event_id === eventId), { timeout: 15000 }).toBe(false);
+  });
+
+  it("media: a user's upload can be quarantined then deleted", async () => {
+    const { bob } = fx().users;
+    // unique bytes: Synapse quarantines on upload a file identical to one already quarantined (previous runs)
+    const gif = Buffer.concat([Buffer.from("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==", "base64"), Buffer.from(fx().run + Math.random())]);
+    const up = await (await fetch(`${fx().hs}/_matrix/media/v3/upload?filename=admin-${fx().run}.gif`, { method: "POST", body: gif,
+      headers: { Authorization: "Bearer " + bob.token, "Content-Type": "image/gif" } })).json();
+    const mediaId = up.content_uri.split("/").pop();
+    const media = async () => (await adminApi("GET", `/_synapse/admin/v1/users/${encodeURIComponent(bob.userId)}/media?limit=100`)).media.find((m) => m.media_id === mediaId);
+    await tab("users");
+    await s.page.fill('.adm input[type="search"]', bob.name);
+    await panel().locator(".adm-row", { hasText: bob.userId }).click({ timeout: 15000 });
+    const row = panel().locator(".adm-row", { hasText: `admin-${fx().run}.gif` });
+    await row.waitFor({ timeout: 15000 });
+    await row.locator("button", { hasText: /^Quarantine$/ }).click();
+    await expect.poll(async () => !!(await media())?.quarantined_by, { timeout: 15000 }).toBe(true);
+    await panel().locator(".adm-row", { hasText: `admin-${fx().run}.gif` }).locator("button", { hasText: /^Delete$/ }).click();
+    await s.page.click(".modal-bg:last-child .btn.danger");
+    await expect.poll(async () => !!(await media()), { timeout: 15000 }).toBe(false);
+  });
+
+  it("statistics and federation tabs load (media space per user listed)", async () => {
+    const { carol } = fx().users;                                              // (bob's only file was deleted above)
+    await fetch(`${fx().hs}/_matrix/media/v3/upload?filename=stats.txt`, { method: "POST", body: "stats", headers: { Authorization: "Bearer " + carol.token, "Content-Type": "text/plain" } });
+    await tab("stats");
+    await s.page.locator('.adm input[type="search"]').first().fill(carol.name);
+    await panel().locator(".adm-row", { hasText: carol.userId }).first().waitFor({ timeout: 15000 });
+    await tab("federation");
+    await expect.poll(() => panel().locator(".adm-list").textContent(), { timeout: 15000 }).toBeTruthy();
+    expect(await panel().locator(".error").count()).toBe(0);
+  });
+
+  it("registration tokens: create, then delete", async () => {
+    const token = `tok-${fx().run}`;
+    const listed = async () => (await adminApi("GET", "/_synapse/admin/v1/registration_tokens")).registration_tokens.find((t) => t.token === token);
+    await tab("tokens");
+    await panel().locator("button", { hasText: "Create a token" }).click();
+    await s.page.fill('.modal-bg:last-child input[aria-label="Token"]', token);
+    await s.page.fill('.modal-bg:last-child input[aria-label="Number of uses"]', "2");
+    await s.page.click(".modal-bg:last-child .modal footer .btn.primary");
+    await expect.poll(async () => (await listed())?.uses_allowed, { timeout: 15000 }).toBe(2);
+    await panel().locator(".adm-row", { hasText: token }).locator("button", { hasText: "Delete" }).click({ timeout: 15000 });
+    await s.page.click(".modal-bg:last-child .btn.danger");
+    await expect.poll(async () => !!(await listed()), { timeout: 15000 }).toBe(false);
   });
 
   it("no JavaScript error", async () => {

@@ -632,3 +632,9 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .debug-log .dl.warn{color:var(--pill-room)}
 .debug-log .dl.error{color:var(--danger)}
 .modal.wide:has(.adm){width:min(960px,94vw)}
+.adm-badge.quarantined,.adm-badge.unreachable,.adm-badge.expired{background:var(--danger);color:#fff}
+.adm-badge.reachable,.adm-badge.protected{background:var(--success);color:#fff}
+.adm-thumb img{max-width:64px;max-height:64px;border-radius:4px;display:block}
+.adm-quote{white-space:pre-wrap;word-break:break-word;background:var(--bg-soft);border-left:3px solid var(--line);padding:8px 12px;margin:0;font-family:inherit}
+.adm-token{font-family:var(--mono)}
+
