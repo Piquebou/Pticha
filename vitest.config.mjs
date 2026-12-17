@@ -11,9 +11,9 @@ export default defineConfig({
       reporter: ["text", "html", "json-summary"],
       reportsDirectory: "coverage",
       include: ["src/**/*.js", "main-utils.js"],
-      // app.js: interface assembly, covered by the end-to-end tests (real Matrix server);
+      // app.js, adminpanel.js: interface assembly, covered by the end-to-end tests (real Matrix server);
       // config.js and emojis.js: data without logic
-      exclude: ["src/app.js", "src/config.js", "src/emojis.js"],
+      exclude: ["src/app.js", "src/adminpanel.js", "src/config.js", "src/emojis.js"],
       thresholds: { lines: 90, functions: 90, statements: 90, branches: 80 },
     },
   },

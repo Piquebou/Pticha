@@ -20,6 +20,11 @@ import { isInsecureServer, prepareOutgoing, matrixToTarget, aggregateUnread, bad
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
 import { setMediaClients, mediaUrl, cachedMediaUrl, encryptAttachment, imageSize, makeThumbnail } from "./media.js";
+import { AdminApi } from "./admin.js";
+import { openAdminPanel } from "./adminpanel.js";
+import * as dbg from "./debuglog.js";
+
+dbg.captureConsole(window);
 
 // ======================================================================
 //  Constants, preferences
@@ -536,7 +541,8 @@ function renderSyncState() {
 function bindClientEvents(acc) {
   const c = acc.client;
   const cur = (roomId) => roomId === currentRoomId && c === client;
-  c.on(sdk.ClientEvent.Sync, (state, _prev, data) => {
+  c.on(sdk.ClientEvent.Sync, (state, prev, data) => {
+    if (state !== prev) dbg.log(state === "ERROR" ? "error" : "info", "sync", `${accLabel(acc)}: ${prev || "—"} → ${state}`, data?.error ? data.error : "", data?.fromCache ? "(from the local cache)" : "");
     acc.syncState = state;
     // Start-up from the local cache (quick resume) or full sync: visible for diagnostics
     // (the SDK emits "PREPARED" from the cache, then again after the first network sync: we keep the first one)
@@ -561,6 +567,7 @@ function bindClientEvents(acc) {
         checkCryptoStatus(acc);
         joinGifLibraries(acc);
         setTimeout(() => checkServerNotifications(acc), 2500);
+        checkServerAdmin(acc);
       }
     } else if (state === "ERROR" && data?.error?.errcode === "M_UNKNOWN_TOKEN") {
       toast(T("The session for {0} has expired, sign in to this account again.", acc.me), true);
@@ -601,7 +608,11 @@ function bindClientEvents(acc) {
   });
   c.on(sdk.RoomEvent.LocalEchoUpdated, (_ev, room) => { if (cur(room.roomId)) scheduleTimeline(); });
   c.on(sdk.RoomEvent.Redaction, (_ev, room) => { if (cur(room.roomId)) scheduleTimeline(); });
-  c.on(sdk.MatrixEventEvent.Decrypted, (ev) => { if (cur(ev.getRoomId())) scheduleTimeline(); scheduleRoomList(); });
+  c.on(sdk.MatrixEventEvent.Decrypted, (ev) => {
+    if (ev.isDecryptionFailure()) dbg.log("warn", "crypto", `${accLabel(acc)}: unable to decrypt ${ev.getId()} in ${ev.getRoomId()}`, ev.decryptionFailureReason || "");
+    if (cur(ev.getRoomId())) scheduleTimeline();
+    scheduleRoomList();
+  });
   c.on(sdk.MatrixEventEvent.Replaced, (ev) => { if (cur(ev.getRoomId())) scheduleTimeline(); });
   c.on(sdk.RoomStateEvent.Events, (ev) => {
     if (ev.getType() === "m.room.encryption") scheduleRoomList();       // padlock in the list
@@ -1390,6 +1401,8 @@ $("#nb-me").addEventListener("click", (e) => {
     "-",
     { icon: "clock", label: T("Scheduled messages and reminders") + (scheduled.length ? ` (${scheduled.length})` : ""), action: scheduledModal },
     { icon: "settings", label: T("Preferences"), action: prefsModal },
+    accounts.some(adminPossible) ? { icon: "shield-check", label: T("Administration"), action: openAdministration } : null,
+    prefs.debug ? { icon: "bug", label: T("Debug log"), action: debugLogModal } : null,
     { icon: "home", label: T("Welcome guide"), action: () => welcomeWizard(activeAcc) },
     { icon: "info", label: T("About") + (appVersion ? ` — version ${appVersion}` : ""), action: aboutModal },
     { icon: "eye", label: document.documentElement.dataset.theme === "dark" ? T("Switch to light theme") : T("Switch to dark theme"), action: () => applyTheme({ ...getTheme(), mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark" }) },
@@ -3709,6 +3722,106 @@ function appearanceSection() {
   return [el("label", { style: { marginTop: 0 } }, T("Appearance")), box];
 }
 
+// ----- Administration (server administrators) -----
+// Classic Synapse: the account's token is checked against the admin API at start-up.
+// Native OIDC (Matrix Authentication Service): the normal token never has the admin scope; "Administration"
+// asks the identity provider for a separate token with the "urn:synapse:admin:*" scope, kept in memory only
+// and revoked when leaving admin mode (least privilege).
+const isOidcAccount = (acc) => !!acc.session?.oauthClientId;
+const adminPossible = (acc) => acc.serverAdmin === true || isOidcAccount(acc);
+async function checkServerAdmin(acc) {
+  if (isOidcAccount(acc)) return;
+  try { acc.serverAdmin = await new AdminApi(acc.client.baseUrl, acc.client.getAccessToken()).isAdmin(acc.me); }
+  catch { acc.serverAdmin = false; }
+  dbg.log("info", "admin", `${accLabel(acc)}: server administrator: ${acc.serverAdmin ? "yes" : "no"}`);
+}
+async function openAdministration() {
+  const candidates = accounts.filter(adminPossible);
+  let acc = candidates[0];
+  if (candidates.length > 1) {
+    acc = await new Promise((resolve) => {
+      const list = el("div", { class: "acc-pick" }, candidates.map((a) => el("button", { type: "button", class: "acc-opt", style: { "--acc": a.rec.color }, onclick: () => { closeTopModal(); resolve(a); } },
+        el("span", {}, el("b", {}, accLabel(a)), el("small", {}, a.me)))));
+      modal(T("Administration: which account?"), list, [[T("Cancel"), "secondary", null]]).then(() => resolve(null));
+    });
+    if (!acc) return;
+  }
+  try {
+    if (!isOidcAccount(acc)) {
+      return openAdminPanel({ api: new AdminApi(acc.client.baseUrl, acc.client.getAccessToken()), me: acc.me });
+    }
+    if (!acc.adminMode) await startAdminMode(acc);
+    if (acc.adminMode) openAdminPanel({ api: acc.adminMode.api, me: acc.me, onLeave: () => leaveAdminMode(acc) });
+  } catch (e) { dbg.log("error", "admin", e); toast(e.message || String(e), true); }
+}
+async function startAdminMode(acc) {
+  const go = await modal(T("Administrator mode"), [
+    el("p", {}, T("Administration needs a separate authorisation from your identity provider, with the server administration rights.")),
+    el("p", { class: "hint" }, T("Only server administrators get it. It is kept in memory until you leave admin mode or quit pticha.")),
+  ], [[T("Cancel"), "secondary", false], [T("Continue"), "primary", true]]);
+  if (!go) return;
+  const meta = await acc.client.getAuthMetadata();
+  const oauth = new sdk.OAuth2(meta, { clientId: acc.session.oauthClientId });
+  const state = crypto.randomUUID();
+  const deviceId = "ADMIN" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join("").toUpperCase();
+  const scope = `urn:matrix:client:api:* urn:matrix:client:device:${deviceId} urn:synapse:admin:*`;
+  const { params, redirectUri } = await browserAuth(OAUTH_REDIRECT_PATH, (redirect) => oauth.generateAuthorizationCodeGrantUrl(state, redirect, "query", undefined, scope));
+  if (!params) return;
+  if (params.error) throw new Error(params.error === "access_denied" || params.error === "invalid_scope" ? T("This account is not a server administrator.") : params.error_description || params.error);
+  if (params.state !== state) throw new Error(T("Unexpected authentication response (state)."));
+  const tokens = await oauth.completeAuthorizationCodeGrant(params.code, redirectUri);
+  let refreshToken = tokens.refresh_token;
+  const api = new AdminApi(acc.client.baseUrl, tokens.access_token, undefined, async () => {
+    const t = await oauth.performRefreshTokenGrant(refreshToken);
+    refreshToken = t.refresh_token || refreshToken;
+    acc.adminMode.token = t.access_token;
+    return t.access_token;
+  });
+  if (!(await api.isAdmin(acc.me).catch(() => false))) {
+    await oauth.revokeToken(tokens.access_token, "access_token").catch(() => {});
+    throw new Error(T("This account is not a server administrator."));
+  }
+  acc.adminMode = { api, oauth, token: tokens.access_token };
+  dbg.log("info", "admin", `${accLabel(acc)}: admin mode on`);
+}
+async function leaveAdminMode(acc) {
+  const m = acc.adminMode;
+  acc.adminMode = null;
+  if (m) await m.oauth.revokeToken(m.api.token, "access_token").catch(() => {});
+  dbg.log("info", "admin", `${accLabel(acc)}: admin mode off`);
+  toast(T("Admin mode off."), "ok");
+}
+
+// ----- Debug log (debug mode) -----
+function debugLogModal() {
+  const level = el("select", { "aria-label": T("Level") },
+    el("option", { value: "info" }, T("Everything")), el("option", { value: "warn" }, T("Warnings and errors")), el("option", { value: "error" }, T("Errors only")));
+  const box = el("pre", { class: "debug-log", tabindex: "0", "aria-live": "polite" });
+  const rank = { info: 0, warn: 1, error: 2 };
+  const line = (e) => el("div", { class: "dl " + e.level }, `${new Date(e.ts).toLocaleTimeString(locale())} ${e.level.toUpperCase().padEnd(5)} [${e.source}] ${e.text}`);
+  const render = () => { box.replaceChildren(...dbg.getEntries().filter((e) => rank[e.level] >= rank[level.value]).map(line)); box.scrollTop = box.scrollHeight; };
+  level.addEventListener("change", render);
+  const stop = dbg.subscribe((e) => {
+    if (rank[e.level] < rank[level.value]) return;
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.append(line(e));
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  });
+  const header = () => [`pticha ${appVersion || ""} · ${navigator.userAgent}`, ...accounts.map((a) => `${accLabel(a)}: ${a.me} · sync ${a.syncState || "—"}`)].join("\n");
+  render();
+  modal(T("Debug log"), [
+    el("div", { class: "adm-bar" }, level,
+      el("button", { class: "btn small secondary", onclick: async () => { await navigator.clipboard.writeText(dbg.exportText(dbg.getEntries(), header())); toast(T("Log copied."), "ok"); } }, T("Copy")),
+      el("button", { class: "btn small secondary", onclick: () => {
+        const a = el("a", { href: URL.createObjectURL(new Blob([dbg.exportText(dbg.getEntries(), header())], { type: "text/plain" })), download: `pticha-log-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt` });
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } }, T("Save")),
+      el("button", { class: "btn small secondary", onclick: () => { dbg.clear(); render(); } }, T("Clear"))),
+    el("p", { class: "hint" }, T("Recent events of pticha, kept in memory only. Tokens and passwords are hidden; message contents are never logged.")),
+    box,
+  ], [[T("Close"), "secondary", null]], { wide: true }).then(stop);
+}
+
 // ----- Notifications turned off for the whole account on the server -----
 // Push rule ".m.rule.master" enabled (e.g. "notifications for this account" turned off in another client):
 // the server then counts no unread message and asks for no notification, in every client.
@@ -3796,6 +3909,7 @@ async function prefsModal() {
     accessibilitySection(),
     quietHoursSection(),
     autostartRow(),
+    row("debug", T("Debug mode"), T("Adds \"Debug log\" to the account menu: recent events of pticha, to help solve a problem.")),
     ...(window.desktop?.platform === "darwin" ? [] : [row("closeToTray", T("Keep pticha running when closed"),
       T("Closing the window puts it in the notification area (bottom right on Windows); pticha keeps receiving messages."))]),
   ], [[T("About pticha"), "secondary", () => { aboutModal(); return KEEP; }], [T("Close"), "primary", null]]);

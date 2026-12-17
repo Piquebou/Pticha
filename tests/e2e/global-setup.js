@@ -16,10 +16,10 @@ async function api(hs, method, path, { token, body } = {}) {
   throw new Error("server rate limit");
 }
 
-async function register(hs, secret, user) {
+async function register(hs, secret, user, admin = false) {
   const { nonce } = await api(hs, "GET", "/_synapse/admin/v1/register");
-  const mac = createHmac("sha1", secret).update([nonce, user, PASSWORD, "notadmin"].join("\0")).digest("hex");
-  const r = await api(hs, "POST", "/_synapse/admin/v1/register", { body: { nonce, username: user, password: PASSWORD, admin: false, mac } });
+  const mac = createHmac("sha1", secret).update([nonce, user, PASSWORD, admin ? "admin" : "notadmin"].join("\0")).digest("hex");
+  const r = await api(hs, "POST", "/_synapse/admin/v1/register", { body: { nonce, username: user, password: PASSWORD, admin, mac } });
   return { userId: r.user_id, token: r.access_token, name: user };
 }
 
@@ -76,7 +76,10 @@ export default async function setup({ provide }) {
   const quiet = (await api(hs, "POST", "/_matrix/client/v3/createRoom", { token: frank.token, body: { name: `quiet-${run}`, preset: "private_chat", invite: [bob.userId, carol.userId] } })).room_id;
   for (const u of [bob, carol]) await api(hs, "POST", `/_matrix/client/v3/join/${q(quiet)}`, { token: u.token, body: {} });
   await api(hs, "POST", "/_matrix/client/v3/createRoom", { token: erin.token, body: { name: `lobby-${run}`, preset: "private_chat" } });
-  for (const u of [alice, bob, carol, dave, frank]) await api(hs, "PUT", `/_matrix/client/v3/user/${q(u.userId)}/account_data/io.github.piquebou.pticha.welcome`, { token: u.token, body: { done: true, version: 1 } });
+  // root: server administrator (administration panel)
+  const root = await register(hs, secret, `${run}_root`, true);
+  await api(hs, "POST", "/_matrix/client/v3/createRoom", { token: root.token, body: { name: `ops-${run}`, preset: "private_chat" } });
+  for (const u of [alice, bob, carol, dave, frank, root]) await api(hs, "PUT", `/_matrix/client/v3/user/${q(u.userId)}/account_data/io.github.piquebou.pticha.welcome`, { token: u.token, body: { done: true, version: 1 } });
 
-  provide("e2e", { hs, run, password: PASSWORD, users: { alice, bob, carol, dave, erin, frank }, rooms: { general, club, dm, many, quiet } });
+  provide("e2e", { hs, run, password: PASSWORD, users: { alice, bob, carol, dave, erin, frank, root }, rooms: { general, club, dm, many, quiet } });
 }
