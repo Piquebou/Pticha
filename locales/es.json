@@ -756,5 +756,13 @@
   "Message sent, but only moderators can notify the whole room here. A room administrator can change this in Edit room.": "Mensaje enviado, pero aquí solo los moderadores pueden notificar a toda la sala. Un administrador de la sala puede cambiarlo en «Editar la sala».",
   "right-click: name and colour": "clic derecho: nombre y color",
   "Name and colour…": "Nombre y color…",
-  "Read by {0}": "Leído por {0}"
+  "Read by {0}": "Leído por {0}",
+  "Notifications turned back on for {0}.": "Notificaciones reactivadas para {0}.",
+  "Notifications turned off": "Notificaciones desactivadas",
+  "Notifications are turned off on the server for the account {0}: no unread counter and no notification, in pticha as in every other application.": "Las notificaciones están desactivadas en el servidor para la cuenta {0}: ningún contador de no leídos ni notificación, en pticha como en cualquier otra aplicación.",
+  "This setting is usually changed in another application (\"notifications for this account\").": "Este ajuste suele cambiarse en otra aplicación («notificaciones para esta cuenta»).",
+  "Later": "Más tarde",
+  "Turn back on": "Reactivar",
+  "Notifications turned off on the server": "Notificaciones desactivadas en el servidor",
+  "Account {0}: no unread counter and no notification.": "Cuenta {0}: ningún contador de no leídos ni notificación."
 }

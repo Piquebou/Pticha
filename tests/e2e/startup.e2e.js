@@ -169,3 +169,29 @@ describe("sign-in: native OIDC server that also accepts passwords", () => {
     } finally { await s.close(); s.cleanup(); }
   });
 });
+
+describe("notifications turned off for the whole account on the server", () => {
+  const master = async (method, enabled) => (await fetch(`${fx().hs}/_matrix/client/v3/pushrules/global/override/.m.rule.master/enabled`, {
+    method, headers: { Authorization: "Bearer " + fx().users.frank.token, "Content-Type": "application/json" }, ...(method === "PUT" ? { body: JSON.stringify({ enabled }) } : {}) })).json();
+
+  it("warned at start-up and in the preferences; \"Turn back on\" re-enables them on the server", async () => {
+    await master("PUT", true);
+    expect((await master("GET")).enabled).toBe(true);
+    const s = await launch();
+    try {
+      await login(s.page, fx().users.frank);
+      await expect.poll(() => s.page.textContent(".modal header").catch(() => ""), { timeout: 20000 }).toContain("Notifications turned off");
+      await s.page.click(".modal footer .btn.secondary");                    // Later
+      await s.page.waitForSelector(".modal", { state: "detached" });
+      await s.page.click("#nb-me");
+      await s.page.click("#ctxmenu >> text=Preferences");
+      const warning = s.page.locator(".modal .server-notif-off");
+      await expect.poll(() => warning.textContent(), { timeout: 10000 }).toContain(fx().users.frank.userId);
+      await warning.locator("button").click();
+      await expect.poll(async () => (await master("GET")).enabled, { timeout: 15000 }).toBe(false);
+      await expect.poll(() => warning.count()).toBe(0);
+      expect(s.errors).toEqual([]);
+    } finally { await s.close(); s.cleanup(); }
+  });
+});
+

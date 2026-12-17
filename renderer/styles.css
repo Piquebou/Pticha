@@ -596,3 +596,6 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .m-readers{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin:2px 0 0 auto;padding:0;border:0;background:none;cursor:pointer}
 .m-readers .avatar{border-radius:50%;flex-shrink:0}
 .m-readers .more{font-size:11px;color:var(--text-muted);margin-left:2px}
+/* notifications turned off on the server (preferences) */
+.server-notif-off{display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px solid var(--danger);border-radius:var(--radius);padding:8px 12px;margin:8px 0}
+.server-notif-off small{display:block;color:var(--text-muted)}

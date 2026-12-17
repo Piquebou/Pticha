@@ -560,6 +560,7 @@ function bindClientEvents(acc) {
         setPresenceFor(acc, localStorage.getItem("pticha.presence") || "online");
         checkCryptoStatus(acc);
         joinGifLibraries(acc);
+        setTimeout(() => checkServerNotifications(acc), 2500);
       }
     } else if (state === "ERROR" && data?.error?.errcode === "M_UNKNOWN_TOKEN") {
       toast(T("The session for {0} has expired, sign in to this account again.", acc.me), true);
@@ -3691,6 +3692,38 @@ function appearanceSection() {
   return [el("label", { style: { marginTop: 0 } }, T("Appearance")), box];
 }
 
+// ----- Notifications turned off for the whole account on the server -----
+// Push rule ".m.rule.master" enabled (e.g. "notifications for this account" turned off in another client):
+// the server then counts no unread message and asks for no notification, in every client.
+const serverNotificationsOff = (acc) => !!acc.client.pushRules?.global?.override?.find((r) => r.rule_id === ".m.rule.master")?.enabled;
+async function enableServerNotifications(acc) {
+  try {
+    await acc.client.setPushRuleEnabled("global", "override", ".m.rule.master", false);
+    acc.client.pushRules = await acc.client.getPushRules();
+    toast(T("Notifications turned back on for {0}.", accLabel(acc)), "ok");
+    scheduleRoomList();
+    return true;
+  } catch (e) { toast(e.data?.error || e.message, true); return false; }
+}
+/** At start-up (once per account and session): warns when the account's notifications are off on the server. */
+async function checkServerNotifications(acc) {
+  if (acc.notifOffWarned || !serverNotificationsOff(acc)) return;
+  acc.notifOffWarned = true;
+  const yes = await modal(T("Notifications turned off"), [
+    el("p", {}, T("Notifications are turned off on the server for the account {0}: no unread counter and no notification, in pticha as in every other application.", acc.me)),
+    el("p", { class: "hint" }, T("This setting is usually changed in another application (\"notifications for this account\").")),
+  ], [[T("Later"), "secondary", false], [T("Turn back on"), "primary", true]]);
+  if (yes) await enableServerNotifications(acc);
+}
+/** Preferences: one warning per account whose notifications are off on the server. */
+function serverNotificationsSection() {
+  return accounts.filter(serverNotificationsOff).map((acc) => {
+    const box = el("div", { class: "server-notif-off" },
+      el("div", {}, el("b", {}, T("Notifications turned off on the server")), el("small", {}, T("Account {0}: no unread counter and no notification.", acc.me))));
+    box.append(el("button", { class: "btn small primary", onclick: async (e) => { e.currentTarget.disabled = true; if (await enableServerNotifications(acc)) box.remove(); else e.currentTarget.disabled = false; } }, T("Turn back on")));
+    return box;
+  });
+}
 async function prefsModal() {
   const row = (key, title, desc) => {
     const cb = el("input", { type: "checkbox", checked: !!prefs[key] });
@@ -3704,6 +3737,7 @@ async function prefsModal() {
     languageRow(),
     ...appearanceSection(),
     el("label", {}, T("Sending messages"), enterSel),
+    ...serverNotificationsSection(),
     row("notifications", T("Desktop notifications"), T("Show a notification for new messages.")),
     row("sound", T("Notification sound"), T("Play a sound when a message arrives.")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),

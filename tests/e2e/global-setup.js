@@ -71,8 +71,11 @@ export default async function setup({ provide }) {
   // Welcome guide already seen for the test accounts (otherwise it would open in the middle of the scenarios);
   // erin, a new account without this data, is used to test the guide
   const erin = await register(hs, secret, `${run}_erin`);
+  // frank: notifications turned off on the server by the tests (own account: does not disturb the others)
+  const frank = await register(hs, secret, `${run}_frank`);
+  await api(hs, "POST", "/_matrix/client/v3/createRoom", { token: frank.token, body: { name: `quiet-${run}`, preset: "private_chat" } });
   await api(hs, "POST", "/_matrix/client/v3/createRoom", { token: erin.token, body: { name: `lobby-${run}`, preset: "private_chat" } });
-  for (const u of [alice, bob, carol, dave]) await api(hs, "PUT", `/_matrix/client/v3/user/${q(u.userId)}/account_data/io.github.piquebou.pticha.welcome`, { token: u.token, body: { done: true, version: 1 } });
+  for (const u of [alice, bob, carol, dave, frank]) await api(hs, "PUT", `/_matrix/client/v3/user/${q(u.userId)}/account_data/io.github.piquebou.pticha.welcome`, { token: u.token, body: { done: true, version: 1 } });
 
-  provide("e2e", { hs, run, password: PASSWORD, users: { alice, bob, carol, dave, erin }, rooms: { general, club, dm, many } });
+  provide("e2e", { hs, run, password: PASSWORD, users: { alice, bob, carol, dave, erin, frank }, rooms: { general, club, dm, many } });
 }
