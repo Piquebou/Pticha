@@ -644,6 +644,63 @@ function eventPreviewText(ev) {
   return stripPlainReplyFallback(c.body || "").replace(/\s+/g, " ");
 }
 
+// ----- Notifications with a reply -----
+// macOS: native notification with a reply field. Windows / Linux, "quick reply" option: pticha's own notification
+// window (it does not follow the system's do-not-disturb mode, hence an option). Otherwise the system notification.
+const notifTargets = new Map();                     // notification id → { accId, roomId, threadId }
+const useQuickReply = () => window.desktop?.platform !== "darwin" && !!prefs.quickReply && !!window.desktop?.notify;
+function showMessageNotification(acc, room, ev, title, body) {
+  const mac = window.desktop?.platform === "darwin";
+  if (window.desktop?.notify && (mac || useQuickReply())) {
+    const id = crypto.randomUUID();
+    notifTargets.set(id, { accId: acc.rec.id, roomId: room.roomId, threadId: ev.threadRootId || null });
+    if (notifTargets.size > 50) notifTargets.delete(notifTargets.keys().next().value);
+    const name = ev.sender?.name || ev.getSender();
+    window.desktop.notify({
+      id, title, body, initial: initials(name).toUpperCase(), color: colorFor(ev.getSender()),
+      canReply: room.currentState.maySendMessage(acc.me), mode: mac ? "native" : "popup",
+      labels: { reply: T("Reply…"), send: T("Send"), markRead: T("Mark as read"), open: T("Open the conversation"), close: T("Close") },
+    });
+    return;
+  }
+  const n = new Notification(title, { body, silent: true });
+  n.onclick = () => { window.desktop?.focus(); openRoom(room.roomId, true, acc.rec.id); };
+}
+const notifTarget = (id) => {
+  const t = notifTargets.get(id);
+  const acc = t && accounts.find((a) => a.rec.id === t.accId);
+  const room = acc?.client.getRoom(t.roomId);
+  return room ? { ...t, acc, room } : null;
+};
+/** Text typed outside the composer (notification reply): same formatting as the composer (shortcodes, @room, markdown). */
+function textContent(text) {
+  const prepared = prepareOutgoing(text, SHORTCODES);
+  const content = { msgtype: "m.text", body: prepared.text, "m.mentions": prepared.roomMention ? { room: true } : {} };
+  const html = toHtml(prepared.text);
+  if (isFormatted(prepared.text, html)) { content.format = "org.matrix.custom.html"; content.formatted_body = html; }
+  return content;
+}
+window.desktop?.onNotificationClick?.((id) => {
+  const t = notifTarget(id);
+  if (!t) return;
+  openRoom(t.roomId, true, t.accId);
+  if (t.threadId) setTimeout(() => openThread(t.threadId), 300);
+});
+window.desktop?.onNotificationRead?.((id) => { const t = notifTarget(id); if (t) markRead(t.room, true); });
+window.desktop?.onNotificationReply?.(async ({ id, text }) => {
+  const t = notifTarget(id);
+  if (!t || !text.trim()) return;
+  try {
+    await t.acc.client.sendMessage(t.roomId, t.threadId, textContent(text.trim()));
+    markRead(t.room, true);
+    dbg.log("info", "send", `${accLabel(t.acc)}: reply from a notification sent`);
+  } catch (e) {
+    dbg.log("error", "send", e);
+    toast(T("The reply could not be sent: {0}", e.data?.error || e.message), true);
+    try { new Notification(T("Reply not sent"), { body: roomName(t.room) }); } catch {}
+  }
+});
+
 function maybeNotify(ev, room) {
   if (!prefs.notifications && !prefs.sound) return;
   const acc = accOf(room);
@@ -665,8 +722,7 @@ function maybeNotify(ev, room) {
     if (!prefs.notifications) return;
     const name = ev.sender?.name || ev.getSender();
     const title = (isDM(room) ? name : `${name} · ${roomName(room)}`) + (multi() ? ` (${accLabel(acc)})` : "");
-    const n = new Notification(title, { body: eventPreviewText(ev).slice(0, 200), silent: true });
-    n.onclick = () => { window.desktop?.focus(); openRoom(room.roomId, true, acc.rec.id); };
+    showMessageNotification(acc, room, ev, title, eventPreviewText(ev).slice(0, 200));
   };
   if (ev.isEncrypted() && (ev.isBeingDecrypted() || ev.getType() === "m.room.encrypted")) setTimeout(go, 700);
   else go();
@@ -3910,6 +3966,8 @@ async function prefsModal() {
     ...serverNotificationsSection(),
     ...accountNotifSection(),
     row("notifications", T("Desktop notifications"), T("Show a notification for new messages.")),
+    window.desktop?.platform === "darwin" ? null : row("quickReply", T("Notifications with quick reply"),
+      T("pticha shows its own notification, bottom right, to reply or mark as read without opening pticha. It does not follow the system's do-not-disturb mode (pticha's \"Busy\" status and quiet hours apply).")),
     row("sound", T("Notification sound"), T("Play a sound when a message arrives.")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),
     row("showJoinLeave", T("Join and leave messages"), T("Show “joined / left the room”.")),

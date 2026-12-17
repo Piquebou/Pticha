@@ -96,4 +96,27 @@ const mainText = (lang, key, ...a) => {
   return String(text).replace(/\{(\d+)\}/g, (m, i) => a[+i] ?? "");
 };
 
-module.exports = { contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };
+// ----- Notifications with a reply (macOS natively, otherwise pticha's quick-reply window) -----
+const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+/**
+ * Notification sent by the main window: { id, title, body, initial, canReply, mode: "native" | "popup", labels }.
+ * Returns a cleaned copy, or null when invalid (the window's data is never trusted blindly).
+ */
+function cleanNotification(d) {
+  if (!d || typeof d !== "object" || typeof d.id !== "string" || !/^[\w-]{1,64}$/.test(d.id)) return null;
+  const labels = {};
+  for (const k of ["reply", "send", "markRead", "open", "close"]) labels[k] = str(d.labels?.[k], 40);
+  return { id: d.id, title: str(d.title, 200), body: str(d.body, 500), initial: str(d.initial, 2), color: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "",
+    canReply: d.canReply === true, mode: d.mode === "popup" ? "popup" : "native", labels };
+}
+/** Reply typed in a notification: trimmed text (4000 characters at most), or null. */
+const cleanReply = (t) => (typeof t === "string" && t.trim() ? t.trim().slice(0, 4000) : null);
+/** Quick-reply window: bottom right of the screen's work area (above the taskbar). */
+function popupBounds(workArea, height, width = 380, margin = 12) {
+  const known = workArea.width > width && workArea.height > 120;          // unknown screen (e.g. no display): content height kept
+  const h = Math.max(60, Math.min(Math.round(height) || 0, known ? workArea.height - 2 * margin : 2000));
+  if (!known) return { x: workArea.x, y: workArea.y, width, height: h };
+  return { x: workArea.x + workArea.width - width - margin, y: workArea.y + workArea.height - h - margin, width, height: h };
+}
+
+module.exports = { cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };

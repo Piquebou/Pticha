@@ -1,10 +1,10 @@
-const { app, BrowserWindow, protocol, net, shell, ipcMain, Menu, Tray, Notification, nativeImage, safeStorage, session, nativeTheme, clipboard } = require("electron");
+const { app, BrowserWindow, protocol, net, shell, ipcMain, Menu, Tray, Notification, nativeImage, safeStorage, session, nativeTheme, clipboard, screen } = require("electron");
 const fs = require("fs");
 const crypto = require("crypto");
 const path = require("path");
 const http = require("http");
 const { pathToFileURL } = require("url");
-const { contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
+const { cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
 
 // Privileged "app://" scheme: allows fetch() of the encryption WASM and persistent IndexedDB
 protocol.registerSchemesAsPrivileged([
@@ -110,6 +110,27 @@ function setAutostart(enabled) {
   app.setLoginItemSettings({ openAtLogin: enabled, path: launcherPath(), args: ["--hidden"] });
 }
 
+// Quick-reply window (Windows / Linux option): small, frameless, always on top, bottom right
+let popup = null;
+function showPopup(d) {
+  if (!popup || popup.isDestroyed()) {
+    popup = new BrowserWindow({
+      width: 380, height: 60, show: false, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      alwaysOnTop: true, skipTaskbar: true, focusable: true, backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e2227" : "#ffffff",
+      title: "pticha",
+      webPreferences: { preload: path.join(__dirname, "notify-preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, spellcheck: true },
+    });
+    popup.setAlwaysOnTop(true, "pop-up-menu");
+    popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    popup.webContents.on("will-navigate", (e) => e.preventDefault());
+    popup.webContents.on("will-attach-webview", (e) => e.preventDefault());
+    const ready = popup.loadURL("app://local/notify.html");
+    popup.pending = ready.then(() => {});
+    popup.on("closed", () => { popup = null; });
+  }
+  popup.pending.then(() => { if (popup && !popup.isDestroyed()) popup.webContents.send("popup-add", d); });
+}
+
 function createWindow() {
   nativeTheme.themeSource = savedThemeMode();
   win = new BrowserWindow({
@@ -133,6 +154,8 @@ function createWindow() {
     },
   });
   win.loadURL("app://local/index.html");
+  // the quick-reply window must not keep pticha running once the main window is gone
+  win.on("closed", () => { if (popup && !popup.isDestroyed()) popup.destroy(); });
 
   // External links -> default browser
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -194,7 +217,8 @@ app.whenReady().then(() => {
 
   // Internal messages are only accepted when they come from the pticha window
   // (URL.origin is "null" for a custom protocol: so we compare the exact prefix)
-  const trusted = (e) => isTrustedFrameUrl(e.senderFrame?.url) && e.senderFrame === e.sender.mainFrame;
+  // Only the main window: the quick-reply window, also served from app://local, has its own channels (below)
+  const trusted = (e) => isTrustedFrameUrl(e.senderFrame?.url) && e.senderFrame === e.sender.mainFrame && !!win && e.sender === win.webContents;
   const handle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error("origin refused"); return fn(e, ...a); });
   const on = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (trusted(e)) fn(e, ...a); });
 
@@ -266,6 +290,34 @@ app.whenReady().then(() => {
     }
   });
   on("focus", showWindow);
+
+  // ----- Notifications with a reply -----
+  // macOS: native notification with a reply field. Windows / Linux (option): pticha's quick-reply window.
+  // The texts come from the main window and are shown as plain text; replies go back to it, which sends them.
+  const toMain = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send(channel, data); };
+  const shown = new Map();                                // native notifications kept alive until closed
+  on("notify", (_e, raw) => {
+    const d = cleanNotification(raw);
+    if (!d) return;
+    if (d.mode === "popup" && !isMac) return showPopup(d);
+    const n = new Notification({ title: d.title, body: d.body, silent: true, hasReply: isMac && d.canReply, replyPlaceholder: d.labels.reply || undefined });
+    shown.set(d.id, n);
+    n.on("click", () => { showWindow(); toMain("notification-click", d.id); });
+    n.on("reply", (_ev, text) => { const r = cleanReply(text); if (r) toMain("notification-reply", { id: d.id, text: r }); });
+    n.on("close", () => shown.delete(d.id));
+    n.show();
+  });
+  // channels of the quick-reply window only
+  const fromPopup = (ch, fn) => ipcMain.on(ch, (e, ...a) => { if (popup && !popup.isDestroyed() && e.sender === popup.webContents && e.senderFrame === e.sender.mainFrame) fn(...a); });
+  fromPopup("popup-reply", (id, text) => { const r = cleanReply(text); if (typeof id === "string" && r) toMain("notification-reply", { id, text: r }); });
+  fromPopup("popup-open", (id) => { if (typeof id === "string") { showWindow(); toMain("notification-click", id); } });
+  fromPopup("popup-read", (id) => { if (typeof id === "string") toMain("notification-read", id); });
+  fromPopup("popup-size", (height) => {
+    if (!popup || popup.isDestroyed()) return;
+    if (!(height > 0)) { popup.hide(); return; }                 // no more card
+    popup.setBounds(popupBounds(screen.getPrimaryDisplay().workArea, height));
+    if (!popup.isVisible()) popup.showInactive();                 // never steals the focus
+  });
   handle("app-version", () => app.getVersion());
   on("set-language", (_e, l) => {
     if (!isValidLanguage(l) || l === uiLang) return;

@@ -1045,5 +1045,11 @@
   "{0} lines without a valid user ID (ignored)": {
     "one": "{0} ligne sans identifiant valide (ignorée)",
     "other": "{0} lignes sans identifiant valide (ignorées)"
-  }
+  },
+  "Notifications with quick reply": "Notifications avec réponse rapide",
+  "Open the conversation": "Ouvrir la conversation",
+  "pticha shows its own notification, bottom right, to reply or mark as read without opening pticha. It does not follow the system's do-not-disturb mode (pticha's \"Busy\" status and quiet hours apply).": "pticha affiche sa propre notification, en bas à droite, pour répondre ou marquer comme lu sans ouvrir pticha. Elle ne suit pas le mode Ne pas déranger du système (le statut « Occupé » et les heures calmes de pticha s'appliquent).",
+  "Reply…": "Répondre…",
+  "Reply not sent": "Réponse non envoyée",
+  "The reply could not be sent: {0}": "La réponse n'a pas pu être envoyée : {0}"
 }

@@ -106,6 +106,29 @@ describe("main-process language (tray menu)", () => {
   });
 });
 
+describe("notifications with a reply", () => {
+  const ok = { id: "n-1", title: "Bob · team", body: "Hello", initial: "B", color: "#0b6e6a", canReply: true, mode: "popup", labels: { reply: "Reply", send: "Send" } };
+  it("notification data cleaned: invalid id refused, texts bounded, unknown mode → native, booleans strict", () => {
+    expect(u.cleanNotification(ok)).toMatchObject({ id: "n-1", title: "Bob · team", body: "Hello", canReply: true, mode: "popup", labels: { reply: "Reply", send: "Send", close: "" } });
+    for (const bad of [null, "x", {}, { ...ok, id: "../x" }, { ...ok, id: "a".repeat(65) }, { ...ok, id: 3 }]) expect(u.cleanNotification(bad)).toBeNull();
+    const c = u.cleanNotification({ ...ok, title: "t".repeat(500), body: { evil: 1 }, canReply: "yes", mode: "x", color: "red;}" });
+    expect(c.title).toHaveLength(200);
+    expect(c).toMatchObject({ body: "", canReply: false, mode: "native", color: "" });
+  });
+  it("replies: trimmed and bounded; empty or not text refused", () => {
+    expect(u.cleanReply("  hi  ")).toBe("hi");
+    expect(u.cleanReply("x".repeat(5000))).toHaveLength(4000);
+    for (const bad of ["", "   ", null, 42, {}]) expect(u.cleanReply(bad)).toBeNull();
+  });
+  it("quick-reply window: bottom right of the work area, height bounded", () => {
+    const wa = { x: 0, y: 0, width: 1920, height: 1040 };
+    expect(u.popupBounds(wa, 200)).toEqual({ x: 1528, y: 828, width: 380, height: 200 });
+    expect(u.popupBounds(wa, 5000).height).toBe(1016);
+    expect(u.popupBounds({ x: 100, y: 50, width: 800, height: 600 }, 0)).toEqual({ x: 508, y: 578, width: 380, height: 60 });
+    expect(u.popupBounds({ x: 0, y: 0, width: 0, height: 0 }, 240)).toEqual({ x: 0, y: 0, width: 380, height: 240 });   // no display known
+  });
+});
+
 describe("right-click menu", () => {
   it("input field: spelling suggestions, then undo / cut / copy / paste / select all, according to what is possible", () => {
     const items = u.contextMenuItems({ isEditable: true, misspelledWord: "helo", dictionarySuggestions: ["hello", "help"], editFlags: { canCopy: true, canPaste: true } });

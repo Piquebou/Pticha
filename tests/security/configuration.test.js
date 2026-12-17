@@ -43,7 +43,7 @@ describe("Electron window", () => {
   it("the API exposed to the interface is limited to the expected list", () => {
     const exposed = preload.slice(preload.indexOf("exposeInMainWorld"));
     const keys = [...exposed.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
-    expect(keys).toEqual(["appVersion", "focus", "getAutostart", "localKey", "loopbackCancel", "loopbackStart", "loopbackWait", "onFlush", "openExternal", "platform", "setAutostart", "setCloseToTray", "setLanguage", "setTheme", "setUnread", "setZoom"]);
+    expect(keys).toEqual(["appVersion", "focus", "getAutostart", "localKey", "loopbackCancel", "loopbackStart", "loopbackWait", "notify", "onFlush", "onNotificationClick", "onNotificationRead", "onNotificationReply", "openExternal", "platform", "setAutostart", "setCloseToTray", "setLanguage", "setTheme", "setUnread", "setZoom"]);
     // setZoom: bounded zoom factor (0.5 to 2), no other action possible
     expect(preload).toMatch(/setZoom: \(factor\) => \{ const f = Number\(factor\); if \(f >= 0\.5 && f <= 2\) webFrame\.setZoomFactor\(f\); \}/);
     // setCloseToTray: only a boolean is sent (also validated in the main process)
@@ -55,6 +55,30 @@ describe("Electron window", () => {
   });
   it("the authentication return server only listens on 127.0.0.1", () => {
     expect(main).toMatch(/server\.listen\(0, "127\.0\.0\.1"/);
+  });
+});
+
+describe("quick-reply window", () => {
+  const popupPreload = read("notify-preload.js");
+  const popupHtml = read("renderer/notify.html");
+  it("its preload exposes only its four actions and receives notifications; no Node.js, no other channel", () => {
+    const exposed = popupPreload.slice(popupPreload.indexOf("exposeInMainWorld"));
+    expect([...exposed.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort()).toEqual(["onAdd", "open", "read", "reply", "size"]);
+    expect([...popupPreload.matchAll(/ipcRenderer\.(?:send|on)\("([^"]+)"/g)].map((m) => m[1]).sort()).toEqual(["popup-add", "popup-open", "popup-read", "popup-reply", "popup-size"]);
+    expect(popupPreload).not.toMatch(/require\("(fs|child_process|shell)"\)/);
+  });
+  it("strict CSP: own script only, nothing loaded from elsewhere, texts inserted as text", () => {
+    const csp = popupHtml.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("connect-src 'none'");
+    expect(read("renderer/notify.js")).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/);
+  });
+  it("the main process: sandboxed window, main-window channels refused to it, its own channels refused to others", () => {
+    expect(main).toMatch(/notify-preload\.js"\), contextIsolation: true, nodeIntegration: false, sandbox: true/);
+    expect(main).toMatch(/const trusted = \(e\) => .* && e\.sender === win\.webContents;/);
+    expect(main).toMatch(/const fromPopup = \(ch, fn\) => ipcMain\.on\(ch, \(e, \.\.\.a\) => \{ if \(popup && !popup\.isDestroyed\(\) && e\.sender === popup\.webContents/);
+    expect(main).toMatch(/const d = cleanNotification\(raw\);/);
   });
 });
 
@@ -84,7 +108,7 @@ describe("Electron fuses (packaging)", () => {
     });
   });
   it("only application files are packaged (no keys, tests or sources)", () => {
-    expect(pkg.build.files).toEqual(["main.js", "main-utils.js", "preload.js", "renderer/**/*", "locales/**/*"]);
+    expect(pkg.build.files).toEqual(["main.js", "main-utils.js", "preload.js", "notify-preload.js", "renderer/**/*", "locales/**/*"]);
   });
 });
 
