@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/logo-horizontal-dark.svg">
+    <img src="logo/logo-horizontal.svg" alt="pticha" width="360">
+  </picture>
+</p>
+
 # pticha
 
 **pticha** is a team messaging client for the open [Matrix](https://matrix.org) protocol,
