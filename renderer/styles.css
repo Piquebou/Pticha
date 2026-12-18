@@ -11,9 +11,12 @@
   /* interface areas (customisable) */
   --bg-nav:var(--bg-sidebar); --bg-panel:#fff; --bg-elevated:#fff; --bg-input:#fff; --code-inline:#cc1514;
   --shadow-rgb:47,52,61; --overlay:var(--overlay);
-  /* text fonts first, emoji fonts last: placed before the generic family, an emoji font (e.g. Noto Color Emoji on Linux)
-     became the text font and gave it its very wide space */
-  --font:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,"Noto Sans","Helvetica Neue","Liberation Sans","DejaVu Sans",Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+  /* "pticha Emoji" (bundled colour emoji font, fonts/emoji.css) comes first but only covers characters that are
+     emojis by default: text, spaces and digits keep the text fonts (an emoji font used for text gave it its very
+     wide space), and emojis are the same and in colour on every system (some system fonts draw them in black and white) */
+  --font:"pticha Emoji","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,"Noto Sans","Helvetica Neue","Liberation Sans","DejaVu Sans",Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji";
+  /* places showing emojis only (picker, reactions, large emojis): also the characters that are text by default (❤ ☀ ✔) */
+  --emoji-font:"pticha Emoji Full","pticha Emoji","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
   --mono:Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
 }
 *{box-sizing:border-box}
@@ -650,3 +653,7 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .adm-badge.locked,.adm-badge.revoked{background:var(--danger);color:#fff}
 .adm-passwords{user-select:all}
 .adm-pane{display:flex;flex-direction:column;gap:10px}
+/* emojis: bundled colour font, emoji presentation forced where only emojis are shown */
+.emoji-grid button,.ac-em,.m-body.big-emoji,.sas > div,.reaction:not(.add),.emoji-cats button{font-family:var(--emoji-font);font-variant-emoji:emoji}
+.reaction:not(.add) span{font-family:var(--font);font-variant-emoji:normal}
+

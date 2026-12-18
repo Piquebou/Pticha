@@ -135,6 +135,7 @@
     "jsdom": "^26.1.0",
     "matrix-js-sdk": "^45.2.0",
     "playwright-core": "^1.65.1",
+    "twemoji-colr-font": "^15.0.3",
     "vitest": "^4.1.12"
   },
   "homepage": "https://github.com/Piquebou/Pticha",

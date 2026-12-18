@@ -261,9 +261,14 @@ describe("text rendering", () => {
     expect(width.space).toBeGreaterThan(0);
     expect(width.space).toBeLessThan(width.size * 0.45);              // a normal space is about a quarter to a third of the size
   });
-  it("emojis still use a colour emoji font", async () => {
+  it("emojis: bundled colour font (same emojis on every system), loaded and used; system emoji fonts only as a fallback", async () => {
     const font = await s.page.evaluate(() => getComputedStyle(document.body).fontFamily);
-    expect(font).toMatch(/sans-serif.*Noto Color Emoji/);
+    expect(font).toMatch(/^"?pticha Emoji"?,.*sans-serif.*Noto Color Emoji/);
+    await sendAs(fx().users.bob, fx().rooms.general, { msgtype: "m.text", body: "emoji font check 😀🎉" });
+    await expect.poll(() => s.page.locator("#timeline .m-body").last().textContent(), { timeout: 15000 }).toContain("emoji font check");
+    await expect.poll(() => s.page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.replace(/"/g, "") === "pticha Emoji" && f.status === "loaded"); }), { timeout: 15000 }).toBe(true);
+    const head = await s.page.evaluate(async () => Array.from(new Uint8Array(await (await fetch("fonts/twemoji.woff2")).arrayBuffer()).slice(0, 4)));
+    expect(String.fromCharCode(...head)).toBe("wOF2");                // served with the interface (format checked by a unit test)
   });
 });
 

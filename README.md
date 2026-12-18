@@ -313,7 +313,8 @@ pticha is distributed under the **MIT licence** (see [LICENSE](LICENSE)).
 
 It relies on open-source software distributed under their own licences (MIT, Apache-2.0, BSD,
 MPL-2.0): matrix-js-sdk and matrix-sdk-crypto-wasm (The Matrix.org Foundation), Electron, DOMPurify,
-highlight.js, and icon paths derived from Feather Icons. The full text of these licences is generated at
+highlight.js, icon paths derived from Feather Icons, and the Twemoji emoji artwork (CC-BY 4.0, by Twitter, Inc and
+other contributors) in a COLR font (twemoji-colr-font, OFL-1.1). The full text of these licences is generated at
 build time (`renderer/THIRD_PARTY_LICENSES.txt`) and can be read in the application
 (*Preferences → About*).
 
