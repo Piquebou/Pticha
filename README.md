@@ -5,6 +5,19 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Piquebou/Pticha/actions/workflows/build.yml"><img src="https://github.com/Piquebou/Pticha/actions/workflows/build.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Piquebou/Pticha/actions/workflows/audit.yml"><img src="https://github.com/Piquebou/Pticha/actions/workflows/audit.yml/badge.svg" alt="dependency audit"></a>
+  <a href="https://github.com/Piquebou/Pticha/releases/latest"><img src="https://img.shields.io/github/v/release/Piquebou/Pticha?label=release&color=F5B83D" alt="latest release"></a>
+  <a href="https://github.com/Piquebou/Pticha/releases"><img src="https://img.shields.io/github/downloads/Piquebou/Pticha/total?color=2B1E3F" alt="downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Piquebou/Pticha?color=blue" alt="licence MIT"></a>
+  <br>
+  <img src="https://img.shields.io/badge/platforms-windows%20%7C%20macos%20%7C%20linux-lightgrey" alt="windows | macos | linux">
+  <a href="https://matrix.org"><img src="https://img.shields.io/badge/protocol-matrix-000000?logo=matrix" alt="matrix"></a>
+  <img src="https://img.shields.io/badge/end--to--end-encrypted-2ea44f" alt="end-to-end encrypted">
+  <a href="https://www.electronjs.org"><img src="https://img.shields.io/badge/electron-45-47848F?logo=electron&logoColor=white" alt="electron 45"></a>
+</p>
+
 # pticha
 
 **pticha** is a team messaging client for the open [Matrix](https://matrix.org) protocol,

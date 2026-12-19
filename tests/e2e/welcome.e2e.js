@@ -38,5 +38,29 @@ describe("welcome guide", () => {
     await expect.poll(() => s.page.locator(".modal .welcome").count()).toBe(0);
   });
 
+  it("security step: once the recovery key is set up, the security dialog closes and the step shows it is done", async () => {
+    await s.page.click("#nb-me");
+    await s.page.click("#ctxmenu >> text=Welcome guide");
+    await s.page.waitForSelector(".modal .welcome");
+    const next = s.page.locator(".welcome-nav .btn.primary");
+    await next.click(); await next.click();                                  // step 3: security
+    expect(await s.page.textContent(".welcome h3")).toBe("Your messages are protected");
+    expect(await s.page.textContent(".welcome-status")).toContain("not set up yet");
+    await s.page.click(".welcome >> text=Set up now");
+    await s.page.click(".modal-bg:last-child .modal footer >> text=Set up encryption");
+    // the server may ask for the password before the keys are uploaded
+    const pw = s.page.locator('.modal-bg:last-child input[type="password"]');
+    const key = s.page.locator(".modal-bg:last-child .recovery-key");
+    await expect.poll(async () => (await key.count()) || (await pw.count() && (await s.page.textContent(".modal-bg:last-child .modal-title")).includes("password") ? "pw" : 0), { timeout: 30000 }).toBeTruthy();
+    if (!(await key.count())) { await pw.fill(fx().password); await s.page.click(".modal-bg:last-child .modal footer .btn.primary"); }
+    await key.waitFor({ timeout: 30000 });
+    await s.page.click(".modal-bg:last-child >> text=I have saved my key");
+    // the security dialog is gone, the guide shows the key is set up and no longer offers to set it up
+    await expect.poll(() => s.page.locator(".modal").count(), { timeout: 30000 }).toBe(1);
+    await expect.poll(() => s.page.textContent(".welcome-status")).toContain("✓ Recovery key set up for this account.");
+    expect(await s.page.locator(".welcome >> text=Set up now").count()).toBe(0);
+    await s.page.click(".welcome-nav >> text=Skip");
+  });
+
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });

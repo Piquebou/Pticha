@@ -4127,11 +4127,14 @@ async function welcomeWizard(acc = activeAcc) {
       el("table", { class: "shortcuts" }, el("tbody", {}, ...SHORTCUTS.filter((_, i) => [0, 1, 2, 3, 5, SHORTCUTS.length - 1].includes(i))
         .map(([k, d]) => el("tr", {}, el("td", {}, ...keysNodes(k)), el("td", {}, d))))),
       el("p", {}, T("Formatting: "), el("code", {}, T("*bold*")), " ", el("code", {}, T("_italic_")), " ", el("code", {}, T("~strikethrough~")), " ", el("code", {}, T("`code`")), T(" and blocks "), el("code", {}, "```"), ".")]],
-    [T("Your messages are protected"), [
+    [T("Your messages are protected"), () => [
       el("p", {}, T("Direct messages and private rooms are end-to-end encrypted: only participants can read them.")),
       el("p", {}, T("The "), el("b", {}, T("recovery key")), T(" lets you read your encrypted messages on a new device. Keep it somewhere safe.")),
       el("div", { class: "welcome-status " + (backup && ready ? "ok" : "todo") }, backup && ready ? T("✓ Recovery key set up for this account.") : T("⚠ Recovery key not set up yet.")),
-      backup && ready ? null : el("button", { class: "btn secondary", onclick: () => securityModal() }, T("Set up now"))]],
+      backup && ready ? null : el("button", { class: "btn secondary", onclick: async () => {
+        // the security dialog closes itself once done: this step then shows that the key is set up
+        if (await securityModal()) { backup = backup || true; ready = true; show(); next.focus(); }
+      } }, T("Set up now"))]],
     [T("Notifications and availability"), [
       el("p", {}, T("“Busy” status: only direct messages and mentions notify you. Scheduled do not disturb (evenings, weekends) is set in Preferences.")),
       window.desktop?.platform === "darwin" ? null : el("p", {}, T("Closing the window puts pticha next to the clock: you keep receiving your messages.")),
@@ -4141,7 +4144,8 @@ async function welcomeWizard(acc = activeAcc) {
   let i = 0;
   const body = el("div", { class: "welcome" });
   const show = () => {
-    const [title, nodes] = pages[i];
+    const [title, content] = pages[i];
+    const nodes = typeof content === "function" ? content() : content;
     body.replaceChildren(el("div", { class: "welcome-steps", "aria-label": T("Step {0} of {1}", i + 1, pages.length) },
       ...pages.map((_, k) => el("span", { class: "dot" + (k === i ? " on" : "") }))), el("h3", {}, title), ...nodes.filter(Boolean));
     hydrateIcons(body);
@@ -4200,10 +4204,10 @@ async function securityModal() {
         await c.loadSessionBackupPrivateKeyFromSecretStorage();
         await c.checkKeyBackupAndEnable();
         const res = await c.restoreKeyBackup();
-        status.textContent = T("Device verified. {0} key(s) restored out of {1}.", res?.imported ?? 0, res?.total ?? 0);
-      } catch (e) { status.textContent = T("Device verified. Key backup: ") + e.message; }
-      toast(T("Device verified"), "ok");
+        toast(T("Device verified. {0} key(s) restored out of {1}.", res?.imported ?? 0, res?.total ?? 0), "ok");
+      } catch (e) { toast(T("Device verified. Key backup: ") + e.message, "ok"); }
       scheduleTimeline();
+      return true;                                    // done: the dialog closes (errors keep it open, with the reason)
     } catch (e) { status.textContent = T("Error: ") + (e.message || e); }
     finally { pendingRecoveryKey = null; }
     return KEEP;
@@ -4242,7 +4246,8 @@ async function securityModal() {
       await modal(T("Your recovery key"), [el("p", {}, T("Keep this key somewhere safe (password manager). It will let you read your encrypted messages on a new device.")),
         el("div", { class: "recovery-key" }, created.encodedPrivateKey)],
         [[T("Copy"), "secondary", () => { navigator.clipboard.writeText(created.encodedPrivateKey); toast(T("Key copied"), "ok"); return KEEP; }], [T("I have saved my key"), "primary", true]], { noClose: true });
-      status.textContent = T("Encryption set up.");
+      toast(T("Encryption set up."), "ok");
+      return true;                                    // done: the dialog closes
     } catch (e) { status.textContent = T("Error: ") + e.message; pendingRecoveryKey = null; }
     return KEEP;
   };
@@ -4251,7 +4256,8 @@ async function securityModal() {
     catch (e) { status.textContent = T("Error: ") + e.message; }
     return KEEP;
   };
-  modal(T("Security and encryption"), [
+  // resolves true once the recovery key is validated or encryption set up (the welcome guide updates itself)
+  return modal(T("Security and encryption"), [
     el("div", { class: "toggle-row", style: { marginTop: 0 } }, el("div", {}, T("This device"), el("small", {}, client.getDeviceId())), el("b", { style: { color: verified ? "var(--success)" : "var(--danger)" } }, verified ? T("Verified") : T("Not verified"))),
     el("div", { class: "toggle-row" }, el("div", {}, T("Key backup"), el("small", {}, T("Lets you recover the encrypted history."))), el("b", {}, backup ? T("Active") : T("Inactive"))),
     hasCS ? el("div", {}, el("label", {}, verified ? T("Restore history with the recovery key") : T("Verify with the recovery key"), key)) :
