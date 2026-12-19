@@ -358,9 +358,11 @@ function flushUi(then) {
   if (flushState === "done" || !win || win.isDestroyed()) { flushState = "done"; return then(); }
   if (flushState === "pending") return;
   flushState = "pending";
-  const done = () => { clearTimeout(t); ipcMain.removeListener("flushed", done); flushState = "done"; then(); };
-  const t = setTimeout(done, 2000);
-  ipcMain.once("flushed", done);
+  const finish = () => { clearTimeout(t); ipcMain.removeListener("flushed", done); flushState = "done"; then(); };
+  // only the main window can say it has finished saving
+  const done = (e) => { if (!!win && e?.sender === win.webContents && e.senderFrame === e.sender.mainFrame) finish(); };
+  const t = setTimeout(finish, 2000);
+  ipcMain.on("flushed", done);
   win.webContents.send("flush");
 }
 app.on("before-quit", (e) => {

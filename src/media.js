@@ -1,5 +1,5 @@
 // Matrix media: authenticated download (MSC3916), encrypted attachments (AES-CTR), encrypted disk cache
-import { t as T, locale } from "./i18n.js";
+import { t as T } from "./i18n.js";
 import { cacheGet, cachePut } from "./diskcache.js";
 // Several accounts possible: a media file is downloaded through the account whose server hosts it
 // (essential for non-federated company servers), then through the others as a fallback.
@@ -80,7 +80,8 @@ const toB64 = (b) => { let s = ""; const a = new Uint8Array(b); for (let i = 0; 
 
 export async function decryptAttachment(data, info) {
   const hash = await crypto.subtle.digest("SHA-256", data);
-  if (info.hashes?.sha256 && toB64(hash) !== info.hashes.sha256.replace(/=+$/, "")) throw new Error(T("Invalid file fingerprint"));
+  // fingerprint required by the specification: without it, a modified file could not be detected
+  if (typeof info?.hashes?.sha256 !== "string" || toB64(hash) !== info.hashes.sha256.replace(/=+$/, "")) throw new Error(T("Invalid file fingerprint"));
   const key = await crypto.subtle.importKey("jwk", info.key, { name: "AES-CTR" }, false, ["decrypt"]);
   return crypto.subtle.decrypt({ name: "AES-CTR", counter: b64url(info.iv), length: 64 }, key, data);
 }

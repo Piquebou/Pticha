@@ -29,6 +29,15 @@ export function matrixToTarget(href) {
   return m ? m[1] : null;
 }
 
+/** Servers to join through, given by a matrix.to link ("?via=server", at most 5 valid server names). */
+export function matrixToVia(href) {
+  if (typeof href !== "string") return [];
+  const q = href.split("?")[1];
+  if (!q) return [];
+  const servers = new URLSearchParams(q.split("#")[0]).getAll("via");
+  return [...new Set(servers.filter((s) => /^[a-z0-9.-]{1,255}(:\d{1,5})?$/i.test(s) || /^\[[0-9a-f:.]{2,45}\](:\d{1,5})?$/i.test(s)))].slice(0, 5);
+}
+
 /** Account filter counter: total unread and whether there is a mention. */
 export function aggregateUnread(items) {
   return items.reduce((n, u) => ({ total: n.total + (u.total || 0), hl: n.hl || (u.highlight || 0) > 0 }), { total: 0, hl: false });

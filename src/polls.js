@@ -1,5 +1,5 @@
 // Matrix polls (standard MSC3381 format, understood by Element): reading, creation, vote counting.
-import { t as T, locale } from "./i18n.js";
+import { t as T } from "./i18n.js";
 
 export const POLL_START = ["m.poll.start", "org.matrix.msc3381.poll.start"];
 export const POLL_RESPONSE = ["m.poll.response", "org.matrix.msc3381.poll.response"];

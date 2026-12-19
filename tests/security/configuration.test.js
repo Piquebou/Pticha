@@ -36,7 +36,10 @@ describe("Electron window", () => {
   });
   it("every internal message goes through the origin check", () => {
     const direct = [...main.matchAll(/ipcMain\.(handle|on)\("([^"]+)"/g)].map((m) => m[2]);
-    expect(direct).toEqual([]); // only through the handle()/on() functions that check the origin
+    // only through the handle()/on() functions that check the origin; "flushed" (end of the save on exit,
+    // registered outside the start-up block) checks itself that it comes from the main window
+    expect(direct).toEqual(["flushed"]);
+    expect(main).toMatch(/const done = \(e\) => \{ if \(!!win && e\?\.sender === win\.webContents && e\.senderFrame === e\.sender\.mainFrame\) finish\(\); \};/);
     expect(main).toMatch(/const handle = \(ch, fn\) => ipcMain\.handle\(ch, \(e, \.\.\.a\) => \{ if \(!trusted\(e\)\)/);
     expect(main).toMatch(/const on = \(ch, fn\) => ipcMain\.on\(ch, \(e, \.\.\.a\) => \{ if \(trusted\(e\)\)/);
   });

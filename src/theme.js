@@ -2,7 +2,7 @@
 // background colours customisable per area + accent colour.
 // The setting is saved in the Matrix profile (account data) and follows the user across devices;
 // a local copy applies it right at start-up, before signing in.
-import { t as T, locale } from "./i18n.js";
+import { t as T } from "./i18n.js";
 
 export const THEME_EVENT = "io.github.piquebou.pticha.theme";
 export const ZONES = [

@@ -1,5 +1,5 @@
 // Custom status with an expiry and scheduled "do not disturb" (quiet hours)
-import { t as T, locale } from "./i18n.js";
+import { t as T } from "./i18n.js";
 
 /** Durations offered for a custom status. */
 export const STATUS_DURATIONS = [

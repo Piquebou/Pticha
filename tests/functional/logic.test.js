@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isInsecureServer, prepareOutgoing, matrixToTarget, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress } from "../../src/logic.js";
+import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress } from "../../src/logic.js";
 
 describe("isInsecureServer", () => {
   it("HTTPS or local machine: no warning", () => {
@@ -29,6 +29,19 @@ describe("prepareOutgoing", () => {
   });
   it("leaves e-mail addresses and words containing all alone", () => {
     expect(prepareOutgoing("contact@all.fr and @allison", codes)).toEqual({ text: "contact@all.fr and @allison", roomMention: false });
+  });
+});
+
+describe("matrixToVia", () => {
+  it("reads the servers of a matrix.to link, without duplicates, at most 5", () => {
+    expect(matrixToVia("https://matrix.to/#/#room:a.org?via=a.org&via=b.org:8448&via=a.org")).toEqual(["a.org", "b.org:8448"]);
+    expect(matrixToVia("https://matrix.to/#/!id:a.org/$ev?via=" + Array.from({ length: 8 }, (_, i) => "s" + i + ".org").join("&via="))).toHaveLength(5);
+    expect(matrixToVia("https://matrix.to/#/!id:a.org?via=[::1]:8448")).toEqual(["[::1]:8448"]);
+  });
+  it("ignores invalid server names and links without servers", () => {
+    expect(matrixToVia("https://matrix.to/#/#room:a.org?via=evil.org/path&via=a%20b&via=")).toEqual([]);
+    expect(matrixToVia("https://matrix.to/#/#room:a.org")).toEqual([]);
+    expect(matrixToVia(null)).toEqual([]);
   });
 });
 

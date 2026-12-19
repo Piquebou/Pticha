@@ -2,7 +2,7 @@
 import { t as T, tp, tOr, locale, getLanguage, LANGUAGES, setLanguagePref } from "./i18n.js";
 import * as sdk from "matrix-js-sdk";
 import { CryptoEvent, VerificationPhase, VerificationRequestEvent, VerifierEvent, decodeRecoveryKey, deriveRecoveryKeyFromPassphrase } from "matrix-js-sdk/lib/crypto-api/index.js";
-import { sanitizeMessageHtml, stripReplyFallback } from "./sanitize.js";
+import { sanitizeMessageHtml } from "./sanitize.js";
 import hljs from "highlight.js/lib/common";
 import { toHtml, isFormatted, insideOpenFence, closeOpenFence } from "./markdown.js";
 import { EMOJIS } from "./emojis.js";
@@ -16,7 +16,7 @@ import { messagePresets, reminderPresets, parseLocalDateTime, dueItems, whenLabe
 import { POLL_START, POLL_RESPONSE, POLL_END, isPollStart, parsePoll, buildPoll, buildResponse, buildEnd, tally, responseAnswers, MAX_ANSWERS } from "./polls.js";
 import { SECTIONS_EVENT, normalizeSections, sectionOf, addSection, renameSection, removeSection, moveSection, placeRoom, stepRoomInSection, orderedRooms } from "./sections.js";
 import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordFor, sealJson, openJson, importAesKey } from "./accounts.js";
-import { isInsecureServer, prepareOutgoing, matrixToTarget, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
+import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
 import { setMediaClients, mediaUrl, cachedMediaUrl, encryptAttachment, imageSize, makeThumbnail } from "./media.js";
@@ -1814,7 +1814,7 @@ function stripPlainReplyFallback(body) {
 const URL_RE = /\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g;
 const linkify = (text) => esc(text).replace(URL_RE, (u) => `<a href="${u}" target="_blank">${u}</a>`).replace(/\n/g, "<br>");
 
-function renderBodyHtml(ev) {
+function renderBodyHtml(ev, room = null) {
   const c = ev.getContent();
   let html;
   if (c.format === "org.matrix.custom.html" && c.formatted_body) {
@@ -1844,8 +1844,17 @@ function renderBodyHtml(ev) {
       a.classList.add("pill");
       a.dataset.mx = id;
       if (id === me) a.classList.add("me");
-      if (id.startsWith("#") || id.startsWith("!")) a.classList.add("room");
-      if (id.startsWith("@") && !a.textContent.startsWith("@")) a.textContent = "@" + a.textContent;
+      if (id.startsWith("#") || id.startsWith("!")) {
+        a.classList.add("room");
+        const via = matrixToVia(a.getAttribute("href"));
+        if (via.length) a.dataset.via = via.join(",");
+      }
+      if (id.startsWith("@")) {
+        // the text of a mention is chosen by the sender: the member's real name is shown instead (no impersonation)
+        const name = room?.getMember(id)?.name;
+        if (name) a.textContent = name;
+        if (!a.textContent.startsWith("@")) a.textContent = "@" + a.textContent;
+      }
     }
   });
   // "@room" (whole-room mention) shown as a pill, outside code and links; red for the people it notifies
@@ -2080,10 +2089,17 @@ function renderMessage(ev, ctx, seq, read, readBy = []) {
   if (ev.replyEventId && !(ctx.inThread && c["m.relates_to"]?.is_falling_back)) {
     const orig = findEvent(room, ev.replyEventId);
     const q = el("div", { class: "m-quote", onclick: () => scrollToEvent(ev.replyEventId) });
-    if (orig) q.append(el("div", { class: "q-head" }, userAvatar(orig.getSender(), 16, room), el("b", {}, orig.sender?.name || orig.getSender()), el("span", {}, fmtShort(orig.getTs()))), el("div", { class: "q-body" }, eventPreviewText(orig)));
+    const quote = (orig, name) => q.replaceChildren(el("div", { class: "q-head" }, userAvatar(orig.getSender(), 16, room), el("b", {}, name), el("span", {}, fmtShort(orig.getTs()))), el("div", { class: "q-body" }, eventPreviewText(orig)));
+    if (orig) quote(orig, orig.sender?.name || orig.getSender());
     else {
       q.append(el("div", { class: "q-body" }, T("Quoted message")));
-      client.fetchRoomEvent(room.roomId, ev.replyEventId).then(() => {}).catch(() => {});
+      // not loaded in the view: fetched from the server and shown once decrypted
+      const rc = roomClient(room);
+      rc.fetchRoomEvent(room.roomId, ev.replyEventId).then(async (raw) => {
+        const fetched = new sdk.MatrixEvent(raw);
+        await rc.decryptEventIfNeeded(fetched).catch(() => {});
+        quote(fetched, room.getMember(fetched.getSender())?.name || fetched.getSender());
+      }).catch(() => {});
     }
     main.append(q);
   }
@@ -2095,9 +2111,9 @@ function renderMessage(ev, ctx, seq, read, readBy = []) {
   else if (type === "m.sticker" || ["m.image", "m.file", "m.video", "m.audio"].includes(c.msgtype)) {
     const att = attachmentEl(ev);
     if (att) main.append(att);
-    if (c.filename && c.body && c.body !== c.filename) body.innerHTML = renderBodyHtml(ev);
+    if (c.filename && c.body && c.body !== c.filename) body.innerHTML = renderBodyHtml(ev, room);
   } else {
-    body.innerHTML = renderBodyHtml(ev);
+    body.innerHTML = renderBodyHtml(ev, room);
     if (c.msgtype === "m.notice") body.classList.add("notice");
     if (c.msgtype === "m.emote") { body.classList.add("emote"); body.innerHTML = "* " + esc(name) + " " + body.innerHTML; }
     const plain = stripPlainReplyFallback(c.body || "").trim();
@@ -2229,7 +2245,7 @@ function renderTimelineImpl(forceBottom = false) {
 function bindTimelineClicks(container) {
   container.addEventListener("click", (e) => {
     const pill = e.target.closest("a.pill");
-    if (pill) { e.preventDefault(); const id = pill.dataset.mx; if (id.startsWith("@")) showUser(id); else joinAndOpen(id); return; }
+    if (pill) { e.preventDefault(); const id = pill.dataset.mx; if (id.startsWith("@")) showUser(id); else joinAndOpen(id, { confirm: true, via: (pill.dataset.via || "").split(",").filter(Boolean) }); return; }
     const cp = e.target.closest("[data-copy]");
     if (cp) { navigator.clipboard.writeText(cp.parentElement.querySelector("code")?.textContent || ""); cp.textContent = T("Copied ✓"); setTimeout(() => (cp.textContent = T("Copy")), 1500); return; }
     if (e.target.closest("[data-act=security]")) { e.preventDefault(); securityModal(); }
@@ -3534,14 +3550,17 @@ async function showUser(userId, back = null) {
 // ======================================================================
 //  Creation, directory, direct messages
 // ======================================================================
-async function joinAndOpen(idOrAlias) {
+/** Opens a room, joining it first if needed. confirm: asked before joining (link in a message, chosen by its sender). */
+async function joinAndOpen(idOrAlias, { confirm = false, via = [] } = {}) {
   idOrAlias = normalizeRoomAddress(idOrAlias, client.getDomain());
   if (!idOrAlias) return;
   const existing = client.getRooms().find((r) => r.roomId === idOrAlias || r.getCanonicalAlias() === idOrAlias || r.getAltAliases().includes(idOrAlias));
   if (existing?.getMyMembership() === "join") return openRoom(existing.roomId, true, activeAcc?.rec.id);
+  if (confirm && !await confirmModal(T("Join the room"), T("Do you want to join {0}? Its members will see that you have joined.", idOrAlias), T("Join"))) return;
   try {
-    const r = await client.joinRoom(idOrAlias);
-    const wait = () => (client.getRoom(r.roomId) ? openRoom(r.roomId, true, activeAcc?.rec.id) : setTimeout(wait, 200));
+    const r = await client.joinRoom(idOrAlias, via.length ? { viaServers: via } : undefined);
+    let tries = 0;
+    const wait = () => (client.getRoom(r.roomId) ? openRoom(r.roomId, true, activeAcc?.rec.id) : ++tries < 150 && setTimeout(wait, 200));
     wait();
   } catch (e) { toast(T("Could not join: ") + (e.data?.error || e.message), true); }
 }
@@ -3746,7 +3765,6 @@ function syncThemeFromProfile() {
 }
 
 function appearanceSection() {
-  const t = getTheme();
   const box = el("div", { class: "appearance" });
   const render = () => {
     const cur = getTheme();
@@ -4290,7 +4308,7 @@ function onVerificationRequest(request, acc = activeAcc) {
 
 function runVerification(request) {
   const body = el("div");
-  let started = false, finished = false, closeFn = null;
+  let started = false, finished = false;
   const set = (...nodes) => body.replaceChildren(...nodes);
   const who = request.isSelfVerification ? T("your other device") : (client.getUser(request.otherUserId)?.displayName || request.otherUserId);
   const onSas = (sas) => {
@@ -4332,7 +4350,7 @@ function runVerification(request) {
   };
   request.on(VerificationRequestEvent.Change, update);
   update();
-  modal(T("Verification"), body, [[T("Close"), "secondary", null]], { onOpen: (c) => (closeFn = c) }).then(() => {
+  modal(T("Verification"), body, [[T("Close"), "secondary", null]]).then(() => {
     if (!finished && request.phase !== VerificationPhase.Cancelled) request.cancel().catch(() => {});
   });
 }

@@ -36,6 +36,9 @@ describe("encrypted attachments (AES-CTR + SHA-256)", () => {
   it("invalid fingerprint: refused", async () => {
     const { data: ct, info } = await media.encryptAttachment(new Uint8Array([1, 2, 3]));
     await expect(media.decryptAttachment(ct, { ...info, hashes: { sha256: "AAAA" } })).rejects.toThrow(/fingerprint/);
+    // the fingerprint is mandatory: an attachment without it is refused
+    await expect(media.decryptAttachment(ct, { ...info, hashes: {} })).rejects.toThrow(/fingerprint/);
+    await expect(media.decryptAttachment(ct, { ...info, hashes: undefined })).rejects.toThrow(/fingerprint/);
   });
 });
 

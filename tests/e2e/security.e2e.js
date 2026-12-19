@@ -43,6 +43,38 @@ describe("booby-trapped message sent by another user", () => {
   });
 });
 
+describe("links chosen by the sender of a message", () => {
+  beforeAll(async () => {
+    const { bob, carol } = fx().users;
+    await sendAs(bob, fx().rooms.general, {
+      msgtype: "m.text", body: "links-check",
+      format: "org.matrix.custom.html",
+      formatted_body: `links-check <a href="https://matrix.to/#/${carol.userId}">Alice the admin</a> `
+        + `<a id="room-trap" href="https://matrix.to/#/${fx().rooms.club}?via=localhost">our team room</a>`,
+    });
+    await roomItem(s.page, `team-${fx().run}`).click();
+    await s.page.waitForFunction(() => document.querySelector("#timeline")?.textContent.includes("links-check"), null, { timeout: 20000 });
+  });
+  const msg = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: "links-check" }) }).last();
+
+  it("a user mention shows the member's real name, not the text chosen by the sender", async () => {
+    const pill = msg().locator("a.pill").first();
+    expect(await pill.getAttribute("data-mx")).toBe(fx().users.carol.userId);
+    expect(await pill.textContent()).toBe("@" + fx().users.carol.name);
+  });
+  it("a room link asks before joining, and joins nothing when cancelled", async () => {
+    const pill = msg().locator("a.pill.room");
+    expect(await pill.getAttribute("data-via")).toBe("localhost");
+    await pill.click();
+    await s.page.waitForSelector(".modal-bg >> text=Join the room");
+    expect(await s.page.textContent(".modal-bg:last-child .modal")).toContain(fx().rooms.club);
+    await s.page.click(".modal-bg:last-child .modal footer >> text=Cancel");
+    await expect.poll(() => s.page.locator(".modal-bg").count()).toBe(0);
+    const r = await fetch(`${fx().hs}/_matrix/client/v3/joined_rooms`, { headers: { Authorization: "Bearer " + fx().users.alice.token } });
+    expect((await r.json()).joined_rooms).not.toContain(fx().rooms.club);
+  });
+});
+
 describe("interface isolation", () => {
   it("no access to Node.js from the page", async () => {
     expect(await s.page.evaluate(() => typeof require === "undefined" && typeof process === "undefined")).toBe(true);

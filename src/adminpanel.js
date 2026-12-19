@@ -2,7 +2,7 @@
 // Calls the Synapse admin API through AdminApi; every destructive action is confirmed.
 import { el, modal, confirmModal, toast, KEEP, fmtTime, fmtDay } from "./util.js";
 import { t as T, tp } from "./i18n.js";
-import { generatePassword, userBadges, parseMxc, humanSize, parseCsv, csvBool } from "./admin.js";
+import { generatePassword, userBadges, humanSize, parseCsv, csvBool } from "./admin.js";
 
 const PAGE = 50;
 // Matrix Authentication Service admin API (MasAdminApi) when the server uses it: accounts are managed there

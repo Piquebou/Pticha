@@ -1,5 +1,5 @@
 // Account records and session encryption (pure functions, storage and key injected → testable)
-import { t as T, locale } from "./i18n.js";
+import { t as T } from "./i18n.js";
 
 export const ACCOUNT_COLORS = ["#0b6e6a", "#8c209a", "#c2410c", "#1d4ed8", "#be185d", "#4d7c0f"];
 

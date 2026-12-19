@@ -1050,5 +1050,7 @@
   "pticha shows its own notification, bottom right, to reply or mark as read without opening pticha. It does not follow the system's do-not-disturb mode (pticha's \"Busy\" status and quiet hours apply).": "pticha affiche sa propre notification, en bas à droite, pour répondre ou marquer comme lu sans ouvrir pticha. Elle ne suit pas le mode Ne pas déranger du système (le statut « Occupé » et les heures calmes de pticha s'appliquent).",
   "Reply…": "Répondre…",
   "Reply not sent": "Réponse non envoyée",
-  "The reply could not be sent: {0}": "La réponse n'a pas pu être envoyée : {0}"
+  "The reply could not be sent: {0}": "La réponse n'a pas pu être envoyée : {0}",
+  "Join the room": "Rejoindre le salon",
+  "Do you want to join {0}? Its members will see that you have joined.": "Voulez-vous rejoindre {0} ? Ses membres verront que vous l'avez rejoint."
 }
