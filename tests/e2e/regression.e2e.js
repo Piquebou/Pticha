@@ -139,7 +139,13 @@ describe("editing a message several times", () => {
     const bob = fx().users.bob;
     await s.page.fill(composer, "");
     await s.page.type(composer, "Ping @" + bob.name);
-    await s.page.locator("#popover:not(.hidden)", { hasText: bob.name }).waitFor();   // bob listed (members may still be loading)
+    // bob listed: the list is computed on input, so while the members are still loading, type the last letter again
+    const listed = s.page.locator("#popover:not(.hidden)", { hasText: bob.name });
+    await expect.poll(async () => {
+      if (await listed.isVisible()) return true;
+      await s.page.keyboard.press("Backspace"); await s.page.keyboard.type(bob.name.slice(-1));
+      return listed.isVisible();
+    }, { timeout: 30000, intervals: [1000] }).toBe(true);
     await s.page.keyboard.press("Enter");
     await s.page.type(composer, "please");
     await s.page.keyboard.press("Enter");
