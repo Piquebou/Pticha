@@ -29,6 +29,17 @@ Microsoft Entra ID…). It works with any compatible Matrix server (Synapse, Con
 
 The interface is available in **English**, **French** and **Spanish**.
 
+**Website: [piquebou.github.io/Pticha](https://piquebou.github.io/Pticha/)** — downloads, getting started, deployment in a company.
+
+<p align="center"><img src="docs/screenshots/demo.gif" width="760" alt="pticha: sending a message, adding a reaction and replying in a thread"></p>
+
+| | |
+|---|---|
+| ![A room with an image, reactions, a code block and a mention](docs/screenshots/conversation-light.png) | ![Thread panel next to the conversation](docs/screenshots/thread-light.png) |
+| ![Dark theme](docs/screenshots/conversation-dark.png) | ![Search across every room](docs/screenshots/search-dark.png) |
+
+The screenshots are made in the real application with fictional data (`node scripts/screenshots.mjs`, see the script).
+
 ---
 
 ## Features

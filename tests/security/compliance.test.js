@@ -28,15 +28,16 @@ describe("repository compliance", () => {
       for (const word of banned) expect(src.includes(word), `${f} contains a banned term`).toBe(false);
     }
   });
-  it("the name is written in lowercase everywhere (\"pticha\"), except in the GitHub repository address", () => {
+  it("the name is written in lowercase everywhere (\"pticha\"), except in the GitHub repository and website addresses", () => {
     // built from pieces: this file must not match itself
     const name = "ti" + "cha";
     const capitalised = new RegExp(`[A-Z]${name}|p[A-Z]${name.slice(1)}|${name.toUpperCase().replace(/^/, "P")}`, "i".slice(1));
-    const repo = "Piquebou/P" + name, envVars = new RegExp("P" + name.toUpperCase() + "_E2E_[A-Z]+", "g");
+    // the website address (GitHub Pages) is derived from the repository name
+    const repo = "Piquebou/P" + name, site = "piquebou.github.io/P" + name, envVars = new RegExp("P" + name.toUpperCase() + "_E2E_[A-Z]+", "g");
     const found = [];
     for (const f of gitFiles()) {
       read(f).split("\n").forEach((line, i) => {
-        if (capitalised.test(line.replaceAll(repo, "").replace(envVars, ""))) found.push(`${f}:${i + 1}`);
+        if (capitalised.test(line.replaceAll(repo, "").replaceAll(site, "").replace(envVars, ""))) found.push(`${f}:${i + 1}`);
       });
     }
     expect(found).toEqual([]);
@@ -61,7 +62,7 @@ describe("repository compliance", () => {
   it("English only: French appears nowhere outside the translation files (locales/)", () => {
     // Every tracked or new file, except translations and binary files
     const list = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" }).split("\n")
-      .filter((f) => f && !f.startsWith("locales/") && f !== "package-lock.json" && !/\.(png|ico|icns|svg|woff2?)$/.test(f));
+      .filter((f) => f && !f.startsWith("locales/") && f !== "package-lock.json" && !/\.(png|gif|jpe?g|webp|mp4|ico|icns|svg|woff2?)$/.test(f));
     // French letters and frequent French words (encoded: this file must not contain them itself)
     const letters = /[\u00e0\u00e2\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f4\u00f9\u00fb\u0153\u00ab\u00bb\u00c0\u00c7\u00c9\u00c8]/;
     const words = Buffer.from("bGVzIGRlcyB1bmUgYXZlYyBwb3VyIGRhbnMgc29udCBhdWN1biBmaWNoaWVyIHNhbG9uIHNhbnMgZXN0IGNlY2kgY2V0dGUgcXVpIG1haXM=", "base64").toString().split(" ");

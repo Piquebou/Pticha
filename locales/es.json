@@ -1052,5 +1052,6 @@
   "Reply not sent": "Respuesta no enviada",
   "The reply could not be sent: {0}": "No se pudo enviar la respuesta: {0}",
   "Join the room": "Unirse a la sala",
-  "Do you want to join {0}? Its members will see that you have joined.": "¿Quiere unirse a {0}? Sus miembros verán que se ha unido."
+  "Do you want to join {0}? Its members will see that you have joined.": "¿Quiere unirse a {0}? Sus miembros verán que se ha unido.",
+  "{0}: ": "{0}: "
 }

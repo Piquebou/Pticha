@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>pticha — team messaging on Matrix</title>
+<meta name="description" content="pticha is a free desktop messaging client for teams on the open Matrix protocol: end-to-end encryption, single sign-on, threads, search, Windows, macOS and Linux.">
+<meta property="og:title" content="pticha — team messaging on Matrix">
+<meta property="og:description" content="Free desktop messaging for teams on the open Matrix protocol. Encrypted, fast, accessible.">
+<meta property="og:image" content="https://piquebou.github.io/Pticha/screenshots/conversation-light.png">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/app-icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><nav class="bar" aria-label="Main">
+  <a class="brand" href="./"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.svg"><img src="assets/icon.svg" alt=""></picture><span>pticha</span></a>
+  <ul>
+    <li class="wide"><a href="#features">Features</a></li>
+    <li><a href="guide.html">Getting started</a></li>
+    <li><a href="deploy.html">Deployment</a></li>
+    <li><a href="https://github.com/Piquebou/Pticha">GitHub</a></li>
+  </ul>
+</nav></div></header>
+
+<main id="main">
+<div class="wrap hero">
+  <h1>Team messaging,<br>on an open network you control</h1>
+  <p class="lead">pticha is a free desktop client for the <a href="https://matrix.org">Matrix</a> protocol, made for everyday work:
+    rooms, threads, search and end-to-end encryption, signed in with your company account.</p>
+  <div class="btns">
+    <a class="btn primary" id="dl-main" href="https://github.com/Piquebou/Pticha/releases/latest">Download <small>Windows · macOS · Linux</small></a>
+  </div>
+  <p class="alt"><span id="dl-version"></span><span id="dl-others" hidden>other systems: </span><a href="https://github.com/Piquebou/Pticha/releases/latest">all downloads</a> ·
+    <a href="https://github.com/Piquebou/Pticha/releases/latest/download/SHA256SUMS.txt">checksums</a> · free and open source (MIT)</p>
+  <div class="shot"><img src="screenshots/demo.gif" width="960" height="600" alt="pticha: sending a message, adding a reaction and replying in a thread"></div>
+</div>
+
+<section id="features"><div class="wrap">
+  <h2>Everything a team needs, nothing it does not</h2>
+  <p class="sub">Works with any Matrix server: Synapse, Conduit, Dendrite… on your own infrastructure or at a provider.</p>
+  <div class="grid">
+    <div class="card"><div class="ico" aria-hidden="true">🔒</div><h3>Encrypted by default</h3><p>Matrix end-to-end encryption, device verification with emojis, recovery key. Session tokens, encryption keys, media and drafts are encrypted on disk with a key held by the operating system.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">🔑</div><h3>Company sign-in</h3><p>Native Matrix OIDC (Matrix Authentication Service) or SSO with Keycloak, Authentik, Microsoft Entra ID… in the system browser.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">🧵</div><h3>Threads, reactions, polls</h3><p>Threads, replies, mentions, code blocks with highlighting, GIFs from your own server, polls compatible with Element.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">🔎</div><h3>Search everywhere</h3><p>Ctrl+F in a room, Ctrl+Shift+F in every room of every account, accents ignored. Encrypted rooms are searched on the device only.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">👥</div><h3>Several accounts, one list</h3><p>Work and community accounts side by side, with a colour per account and per-account filters and unread counts.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">⏰</div><h3>Built for focus</h3><p>Scheduled messages, reminders, drafts, custom status with an expiry, quiet hours and a “Busy” mode where only direct messages notify.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">♿</div><h3>Accessible</h3><p>Fully usable with the keyboard and screen readers, high contrast, interface size, WCAG 2.1 AA checked on every change. English, French and Spanish.</p></div>
+    <div class="card"><div class="ico" aria-hidden="true">🛠️</div><h3>For administrators</h3><p>Synapse and MAS administration built in: users, rooms, reports, media, federation. Silent installation for fleet deployment.</p></div>
+  </div>
+</div></section>
+
+<section aria-labelledby="shots-title"><div class="wrap">
+  <h2 id="shots-title">A closer look</h2>
+  <p class="sub">Light or dark, following the system or not; colours of every area can be adjusted.</p>
+  <div class="gallery">
+    <figure><img src="screenshots/conversation-light.png" width="2560" height="1600" loading="lazy" alt="A room with an image, reactions, a code block and a mention, light theme"><figcaption>Rooms with images, reactions, code and mentions</figcaption></figure>
+    <figure><img src="screenshots/thread-light.png" width="2560" height="1600" loading="lazy" alt="Thread panel open next to the conversation"><figcaption>Threads in a side panel</figcaption></figure>
+    <figure><img src="screenshots/conversation-dark.png" width="2560" height="1600" loading="lazy" alt="The same room in the dark theme"><figcaption>Dark theme</figcaption></figure>
+    <figure><img src="screenshots/search-dark.png" width="2560" height="1600" loading="lazy" alt="Message search across every room with highlighted results"><figcaption>Search across every room</figcaption></figure>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Open and verifiable</h2>
+  <p class="sub">The source code is public under the MIT licence. Every release is built by GitHub Actions from the tagged code,
+    after a dependency audit and more than 500 automated tests, and comes with SHA-256 checksums.
+    No telemetry, no analytics: pticha only talks to your Matrix server. Read the <a href="https://github.com/Piquebou/Pticha/blob/main/SECURITY.md">security policy</a>.</p>
+  <div class="btns start">
+    <a class="btn secondary" href="guide.html">Getting started</a>
+    <a class="btn secondary" href="deploy.html">Deploy in a company</a>
+    <a class="btn secondary" href="https://github.com/Piquebou/Pticha">Source code</a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.svg"><img src="assets/icon.svg" alt=""></picture> pticha — MIT licence</span>
+  <a href="https://github.com/Piquebou/Pticha/releases">Releases</a>
+  <a href="https://github.com/Piquebou/Pticha/issues">Report a problem</a>
+  <a href="https://github.com/Piquebou/Pticha/blob/main/SECURITY.md">Security</a>
+  <span>Matrix is an open standard of the Matrix.org Foundation; pticha is an independent project.</span>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

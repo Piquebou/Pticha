@@ -170,6 +170,25 @@ describe("editing a message several times", () => {
   });
 });
 
+describe("search in every room", () => {
+  it("finds an image by its file name, and never lists a room topic as an empty message", async () => {
+    const { bob } = fx().users, word = "zz" + fx().run.slice(-6);
+    const room = fx().rooms.general;
+    await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(room)}/state/m.room.topic`, { method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + bob.token }, body: JSON.stringify({ topic: `Topic ${word}` }) });
+    await sendAs(bob, room, { msgtype: "m.image", body: `${word}-photo.png`, url: "mxc://localhost/none", info: { mimetype: "image/png", w: 10, h: 10 } });
+    await roomItem(s.page, `team-${fx().run}`).click();
+    await s.page.keyboard.press("Control+Shift+F");
+    const box = s.page.locator("#contextbar input[type=search]");
+    await box.fill(word);
+    const hits = s.page.locator("#contextbar .search-hit");
+    await expect.poll(() => hits.count(), { timeout: 20000 }).toBe(1);
+    expect(await hits.first().locator(".m-body").textContent()).toBe(`Image: ${word}-photo.png`);
+    expect(await hits.first().locator("mark").textContent()).toBe(word);
+    await s.page.click("#cb-close");
+  });
+});
+
 describe("images sent by other clients", () => {
   // 1×1 GIF uploaded to the test server
   // (unique bytes: Synapse quarantines on upload a file identical to one already quarantined)

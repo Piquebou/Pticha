@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Getting started — pticha</title>
+<meta name="description" content="Install pticha, sign in, set up encryption and find your way around: the essentials and frequent questions.">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><nav class="bar" aria-label="Main">
+  <a class="brand" href="./"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.svg"><img src="assets/icon.svg" alt=""></picture><span>pticha</span></a>
+  <ul>
+    <li class="wide"><a href="./#features">Features</a></li>
+    <li><a href="guide.html" aria-current="page">Getting started</a></li>
+    <li><a href="deploy.html">Deployment</a></li>
+    <li><a href="https://github.com/Piquebou/Pticha">GitHub</a></li>
+  </ul>
+</nav></div></header>
+
+<main id="main" class="doc">
+<h1>Getting started</h1>
+<p>Five minutes from download to your first message.</p>
+
+<h2 id="install">1. Install</h2>
+<table>
+  <tr><th>System</th><th>File (from the <a href="https://github.com/Piquebou/Pticha/releases/latest">latest release</a>)</th></tr>
+  <tr><td>Windows 10 / 11</td><td><code>pticha-&lt;version&gt;-setup.exe</code>, or <code>-portable.exe</code> without installation</td></tr>
+  <tr><td>macOS</td><td><code>-arm64.dmg</code> (Apple Silicon: M1 and later) or <code>-x64.dmg</code> (Intel)</td></tr>
+  <tr><td>Debian, Ubuntu</td><td><code>-amd64.deb</code></td></tr>
+  <tr><td>Fedora, RHEL, openSUSE</td><td><code>-x86_64.rpm</code></td></tr>
+  <tr><td>Any Linux</td><td><code>-x86_64.AppImage</code> (make it executable, then run it)</td></tr>
+</table>
+<div class="note">
+  <p><strong>Warning on first launch.</strong> The files are not yet signed with a publisher certificate:</p>
+  <ul>
+    <li><strong>Windows</strong>: SmartScreen shows “Windows protected your PC” → <em>More info</em> → <em>Run anyway</em>.</li>
+    <li><strong>macOS</strong>: right-click the application → <em>Open</em>. If macOS says it is damaged, run
+      <code>xattr -cr /Applications/pticha.app</code> in the Terminal.</li>
+  </ul>
+  <p>You can check a download against <a href="https://github.com/Piquebou/Pticha/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>
+    (<code>certutil -hashfile file SHA256</code> on Windows, <code>shasum -a 256 file</code> on macOS and Linux).</p>
+</div>
+
+<h2 id="sign-in">2. Sign in</h2>
+<p>Type your Matrix server address (<code>matrix.example.com</code>, or just your domain) and pticha detects what it offers:</p>
+<ul>
+  <li><strong>Company account</strong> (single sign-on): a button opens your organisation's sign-in page in your browser,
+    then pticha takes over automatically.</li>
+  <li><strong>User name and password</strong> for other servers.</li>
+</ul>
+<p>Several accounts? Avatar menu → <em>Add an account</em>: every conversation appears in the same list, with a colour per account.</p>
+
+<h2 id="encryption">3. Set up encryption</h2>
+<p>The welcome guide offers it on first sign-in; later, avatar menu → <em>Security and encryption</em>.</p>
+<ul>
+  <li><strong>First device</strong>: <em>Set up encryption</em> creates a <strong>recovery key</strong>. Keep it in a password manager:
+    it is the only way to read your encrypted history on a new device.</li>
+  <li><strong>New device</strong>: enter the recovery key, or verify it from a device already signed in (compare the emojis).</li>
+</ul>
+
+<h2 id="essentials">4. The essentials</h2>
+<table>
+  <tr><th>To…</th><th>Do this</th></tr>
+  <tr><td>Go to a room or a person</td><td><kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> on Mac)</td></tr>
+  <tr><td>Search messages</td><td><kbd>Ctrl</kbd>+<kbd>F</kbd> in a room, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> everywhere</td></tr>
+  <tr><td>Reply in a thread, react, edit</td><td>Hover a message; <kbd>↑</kbd> edits your last message</td></tr>
+  <tr><td>Send later, get a reminder</td><td>Clock button next to <em>Send</em>; <em>Remind me</em> in a message's menu</td></tr>
+  <tr><td>Stay focused</td><td>Status <em>Busy</em>: only direct messages and mentions notify you; quiet hours in <em>Preferences</em></td></tr>
+  <tr><td>See every shortcut</td><td><kbd>Ctrl</kbd>+<kbd>/</kbd> or <kbd>F1</kbd></td></tr>
+</table>
+
+<h2 id="faq">Frequent questions</h2>
+<details><summary>Which servers does pticha work with?</summary>
+  <p>Any server that follows the Matrix specification: Synapse, Conduit, conduwuit, Dendrite, matrix.org or a hosting provider.
+    You can talk to people on other Matrix servers when your server allows federation.</p></details>
+<details><summary>Can I talk with people who use Element or another Matrix app?</summary>
+  <p>Yes. Rooms, direct messages, threads, reactions, polls, encryption and device verification are standard Matrix features.</p></details>
+<details><summary>I lost my recovery key</summary>
+  <p>If another of your devices is still signed in, verify the new one from it, then create a new key in <em>Security and encryption</em>.
+    Otherwise the encrypted history cannot be read any more (that is the point of end-to-end encryption); new messages will work after a reset.</p></details>
+<details><summary>Does pticha collect data?</summary>
+  <p>No. No telemetry, no analytics, no third-party service: pticha only talks to your Matrix server(s).
+    Images in messages are never loaded from external sites.</p></details>
+<details><summary>Where is my data stored, and is it protected?</summary>
+  <p>On your computer. Session tokens, encryption keys, the media cache, drafts and scheduled messages are encrypted (AES-256-GCM)
+    with a key protected by the operating system: Windows DPAPI, macOS Keychain, GNOME Keyring or KWallet on Linux.
+    The sync cache (room list, text of unencrypted rooms) is not encrypted. Without a keyring on Linux, no media is written to disk
+    and the session token is stored unencrypted. Details in the <a href="https://github.com/Piquebou/Pticha/blob/main/SECURITY.md">security policy</a>.</p></details>
+<details><summary>pticha keeps running after I close the window</summary>
+  <p>On Windows and Linux it goes to the notification area so you keep receiving messages. Right-click its icon → <em>Quit</em>,
+    or turn it off in <em>Preferences</em> → <em>Keep pticha running when closed</em>.</p></details>
+<details><summary>How do I update?</summary>
+  <p>Install the new version over the old one: your settings and accounts are kept.
+    In a company, your IT team can deploy updates for you (see <a href="deploy.html">Deployment</a>).</p></details>
+<details><summary>Something does not work</summary>
+  <p>Turn on <em>Preferences</em> → <em>Debug mode</em>, reproduce the problem, then copy the <em>Debug log</em> (account menu) into
+    a <a href="https://github.com/Piquebou/Pticha/issues">GitHub issue</a>. Message contents and tokens are removed from the log.
+    For a security problem, use the <a href="https://github.com/Piquebou/Pticha/security/advisories/new">private report</a> instead.</p></details>
+</main>
+
+<footer><div class="wrap">
+  <span><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.svg"><img src="assets/icon.svg" alt=""></picture> pticha — MIT licence</span>
+  <a href="./">Home</a>
+  <a href="deploy.html">Deployment</a>
+  <a href="https://github.com/Piquebou/Pticha/issues">Report a problem</a>
+</div></footer>
+</body>
+</html>

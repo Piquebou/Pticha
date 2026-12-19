@@ -1067,7 +1067,7 @@ function roomItem(room, info) {
   // Draft in progress in another room than the displayed one (room or thread)
   const draftKey = room.roomId === currentRoomId ? null : Object.keys(drafts).find((k) => k === room.roomId || k.startsWith(room.roomId + "|"));
   const draft = draftKey ? drafts[draftKey] : "";
-  const preview = mode !== "extended" ? "" : invite ? T("You are invited") : draft ? T("Draft: ") + draft.replace(/\s+/g, " ").slice(0, 120) : last ? (last.getSender() === myId(room) ? T("You: ") : dm ? "" : (last.sender?.name || last.getSender()) + " : ") + eventPreviewText(last) : "";
+  const preview = mode !== "extended" ? "" : invite ? T("You are invited") : draft ? T("Draft: ") + draft.replace(/\s+/g, " ").slice(0, 120) : last ? (last.getSender() === myId(room) ? T("You: ") : dm ? "" : T("{0}: ", last.sender?.name || last.getSender())) + eventPreviewText(last) : "";
   // Account colour stripe (several colours when the room is shared between accounts)
   const colors = multi() ? (info.accs || []).map((a) => a.rec.color) : [];
   const active = isCurrent(room) || (room.roomId === currentRoomId && (info.accs || []).some((a) => a.client === client));
@@ -3393,6 +3393,11 @@ function allLoadedEvents(room) {
 // Security: unencrypted rooms → server search (the server already holds these messages); encrypted rooms →
 // on this device only, in messages decrypted in memory. Nothing is written to disk,
 // nothing from an encrypted room is sent to the server; results shown as text (no HTML).
+/** Searched text of a message: its preview, plus the file name of an attachment (found by name). */
+function searchText(ev) {
+  const c = ev.getContent(), preview = eventPreviewText(ev);
+  return ["m.image", "m.video", "m.audio"].includes(c.msgtype) && c.body && !preview.includes(c.body) ? T("{0}: ", preview) + c.body : preview;
+}
 function hlNodes(text, q) {
   return highlight(text, q).map((seg) => (seg.hit ? el("mark", {}, seg.text) : document.createTextNode(seg.text)));
 }
@@ -3431,7 +3436,7 @@ function showSearch(scope = currentRoomId ? "room" : "all") {
     if (terms(q).join("").length < 2) return res.replaceChildren();
     const hits = new Map();
     for (const r of rooms) {
-      for (const e of allLoadedEvents(r)) if (!e.isRedacted() && matches(eventPreviewText(e), q)) hits.set(e.getId(), { ev: e, room: r });
+      for (const e of allLoadedEvents(r)) if (!e.isRedacted() && matches(searchText(e), q)) hits.set(e.getId(), { ev: e, room: r });
     }
     // Server: unencrypted rooms only, account by account
     for (const acc of accounts) {
@@ -3441,7 +3446,8 @@ function showSearch(scope = currentRoomId ? "room" : "all") {
         const r = await acc.client.searchRoomEvents({ term: q, filter: { rooms: ids } });
         for (const sr of r.results) {
           const e = sr.context.getEvent();
-          if (!hits.has(e.getId()) && !e.isRedacted?.()) hits.set(e.getId(), { ev: e, room: acc.client.getRoom(e.getRoomId()) });
+          // the server also returns room names and topics: messages only
+          if (!hits.has(e.getId()) && !e.isRedacted?.() && isMessageEvent(e)) hits.set(e.getId(), { ev: e, room: acc.client.getRoom(e.getRoomId()) });
         }
       } catch {}
     }
@@ -3454,7 +3460,7 @@ function showSearch(scope = currentRoomId ? "room" : "all") {
       el("div", { class: "m-head" }, userAvatar(ev.getSender(), 20, room), el("span", { class: "m-name" }, ev.sender?.name || ev.getSender()),
         scopeSel.value === "all" ? el("span", { class: "hit-room" }, "· " + roomName(room)) : null,
         el("span", { class: "m-time" }, new Date(ev.getTs()).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }))),
-      el("div", { class: "m-body" }, ...hlNodes(snippet(eventPreviewText(ev), q), q)))));
+      el("div", { class: "m-body" }, ...hlNodes(snippet(searchText(ev), q), q)))));
   };
   async function loadMoreHistory(e) {
     const b = e.currentTarget;

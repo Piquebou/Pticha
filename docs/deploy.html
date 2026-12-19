@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Deployment in a company — pticha</title>
+<meta name="description" content="Deploy pticha on a fleet of computers: silent installation, server configuration.">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><nav class="bar" aria-label="Main">
+  <a class="brand" href="./"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.svg"><img src="assets/icon.svg" alt=""></picture><span>pticha</span></a>
+  <ul>
+    <li class="wide"><a href="./#features">Features</a></li>
+    <li><a href="guide.html">Getting started</a></li>
+    <li><a href="deploy.html" aria-current="page">Deployment</a></li>
+    <li><a href="https://github.com/Piquebou/Pticha">GitHub</a></li>
+  </ul>
+</nav></div></header>
+
+<main id="main" class="doc">
+<h1>Deployment in a company</h1>
+<p>Install pticha on every workstation without user interaction, keep it up to date, and connect it to your directory.</p>
+
+<h2 id="silent">Silent installation</h2>
+<p>Deployment tools, GPO scripts…: the installer accepts the usual options.</p>
+<table>
+  <tr><th>Option</th><th>Effect</th></tr>
+  <tr><td><code>/S</code>, <code>/silent</code>, <code>/verysilent</code></td><td>no window</td></tr>
+  <tr><td><code>/allusers</code></td><td>for every user of the computer (administrator rights)</td></tr>
+  <tr><td><code>/currentuser</code></td><td>for the current user only (default)</td></tr>
+  <tr><td><code>/D=C:\Path\pticha</code></td><td>installation folder (always last)</td></tr>
+</table>
+<pre><code>pticha-&lt;version&gt;-setup.exe /S /allusers
+"%ProgramFiles%\pticha\Uninstall pticha.exe" /S /allusers</code></pre>
+<p>For packagers: the Windows uninstall entry is <code>825daaf0-08e0-5584-a23f-2a87eba75199</code> (under
+  <code>HKLM</code> or <code>HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall</code>), the same for every version;
+  it holds <code>DisplayVersion</code> and a <code>QuietUninstallString</code>. Installing a new version over the old one keeps
+  the user's settings and accounts.</p>
+<p>Linux: the <code>.deb</code> and <code>.rpm</code> packages install with <code>apt install ./pticha-…deb</code> or
+  <code>dnf install ./pticha-…rpm</code>, and can be served from your own repository.</p>
+
+<h2 id="server">Server side</h2>
+<ul>
+  <li><strong>Single sign-on</strong>: native Matrix OIDC (Matrix Authentication Service) or Synapse <code>oidc_providers</code> with
+    Keycloak, Authentik, Microsoft Entra ID… Step-by-step configuration in the
+    <a href="https://github.com/Piquebou/Pticha#server-configuration-for-single-sign-on-keycloak-example">README</a>.</li>
+  <li><strong>Company GIF library</strong>: GIF packs hosted on your Matrix server, without a third-party service
+    (<a href="https://github.com/Piquebou/Pticha#company-gif-library">how to</a>).</li>
+  <li><strong>Administration</strong>: server administrators get an <em>Administration</em> panel in pticha (users, rooms, reports, media,
+    federation, registration tokens), with Synapse and with Matrix Authentication Service.</li>
+</ul>
+</main>
+
+<footer><div class="wrap">
+  <span><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.svg"><img src="assets/icon.svg" alt=""></picture> pticha — MIT licence</span>
+  <a href="./">Home</a>
+  <a href="guide.html">Getting started</a>
+  <a href="https://github.com/Piquebou/Pticha/security/advisories/new">Report a vulnerability</a>
+</div></footer>
+</body>
+</html>
