@@ -676,3 +676,8 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 /* New version notice (bottom of the conversation list) */
 .update-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 12px;padding:10px 12px;border-radius:var(--radius);background:var(--bg-main);border:1px solid var(--g-250);font-size:13px}
 .update-note .un-text{flex:1 1 100%;font-weight:600;color:var(--text-strong)}
+/* Saved messages */
+.saved-list{min-height:200px;max-height:65vh;overflow-y:auto}
+.saved-hit{display:flex;align-items:flex-start;gap:8px}
+.saved-hit .saved-main{flex:1;min-width:0}
+.saved-hit[tabindex]{cursor:pointer}

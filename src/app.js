@@ -14,6 +14,7 @@ import { matches, highlight, snippet, terms } from "./search.js";
 import { STATUS_DURATIONS, statusExpiry, presenceMessage, quietHoursActive } from "./status.js";
 import { messagePresets, reminderPresets, parseLocalDateTime, dueItems, whenLabel } from "./scheduler.js";
 import { POLL_START, POLL_RESPONSE, POLL_END, isPollStart, parsePoll, buildPoll, buildResponse, buildEnd, tally, responseAnswers, MAX_ANSWERS } from "./polls.js";
+import { SAVED_EVENT, normalizeSaved, isSaved, toggleSaved, removeSaved } from "./saved.js";
 import { SPACE_ORDER_EVENT, spaceChildren, roomsInSpace, topLevelSpaces, orderSpaces, moveSpace, normalizeSpaceOrder } from "./spaces.js";
 import { SECTIONS_EVENT, normalizeSections, sectionOf, addSection, renameSection, removeSection, moveSection, placeRoom, stepRoomInSection, orderedRooms } from "./sections.js";
 import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordFor, sealJson, openJson, importAesKey } from "./accounts.js";
@@ -1620,6 +1621,7 @@ $("#nb-me").addEventListener("click", (e) => {
     { icon: "edit", label: localStorage.getItem("pticha.statusMsg") ? T("Status: “{0}”", localStorage.getItem("pticha.statusMsg")) : T("Set a status…"), action: statusModal },
     "-",
     { icon: "clock", label: T("Scheduled messages and reminders") + (scheduled.length ? ` (${scheduled.length})` : ""), action: scheduledModal },
+    { icon: "bookmark", label: T("Saved messages") + (savedCount() ? ` (${savedCount()})` : ""), action: savedModal },
     { icon: "settings", label: T("Preferences"), action: prefsModal },
     accounts.some(adminPossible) ? { icon: "shield-check", label: T("Administration"), action: openAdministration } : null,
     prefs.debug ? { icon: "bug", label: T("Debug log"), action: debugLogModal } : null,
@@ -2484,6 +2486,7 @@ function messageMenuItems(ev, ctx) {
     !ctx.inThread && isMessageEvent(ev) ? { icon: "reply-thread", label: T("Reply in thread"), action: () => openThread(ev.getId()) } : null,
     { icon: "quote", label: T("Quote"), action: () => composer?.setReply(ev) },
     { icon: "forward", label: T("Forward"), action: () => forwardModal(ev) },
+    isMessageEvent(ev) ? { icon: "bookmark", label: isSaved(savedOf(accOf(room)), ev.getId()) ? T("Remove from saved messages") : T("Save for later"), action: () => toggleSave(room, ev) } : null,
     "-",
     isText ? { icon: "copy", label: T("Copy text"), action: () => navigator.clipboard.writeText(stripPlainReplyFallback(c.body || "")) } : null,
     { icon: "link", label: T("Copy link"), action: () => navigator.clipboard.writeText(`https://matrix.to/#/${ev.getRoomId()}/${ev.getId()}`) },
@@ -2497,6 +2500,47 @@ function messageMenuItems(ev, ctx) {
     "-",
     { icon: "code", label: T("View source"), action: () => modal(T("Message source"), el("pre", { style: { whiteSpace: "pre-wrap", fontSize: "12px", maxHeight: "60vh", overflow: "auto", fontFamily: "var(--mono)" } }, JSON.stringify(ev.getEffectiveEvent(), null, 2)), [[T("Close"), "secondary", null]], { wide: true }) },
   ];
+}
+
+// ----- Saved messages ("read later"): bookmarks kept in the profile of the account that sees the room -----
+const savedOf = (acc) => normalizeSaved(acc?.client?.getAccountData(SAVED_EVENT)?.getContent());
+const savedCount = () => accounts.reduce((n, acc) => n + savedOf(acc).length, 0);
+async function saveSavedList(acc, items) {
+  try { await acc.client.setAccountData(SAVED_EVENT, { items }); return true; }
+  catch (e) { toast(e.data?.error || e.message, true); return false; }
+}
+async function toggleSave(room, ev) {
+  const acc = accOf(room);
+  if (!acc) return;
+  const list = toggleSaved(savedOf(acc), room.roomId, ev.getId());
+  if (await saveSavedList(acc, list)) toast(isSaved(list, ev.getId()) ? T("Message saved: avatar menu → Saved messages") : T("Removed from saved messages"), "ok");
+}
+/** Saved messages of every account, most recent first: open one, or remove it from the list. */
+async function savedModal() {
+  const list = el("div", { class: "saved-list", role: "list" });
+  const render = async () => {
+    const items = accounts.flatMap((acc) => savedOf(acc).map((it) => ({ ...it, acc }))).sort((a, b) => b.ts - a.ts);
+    if (!items.length) return list.replaceChildren(el("div", { class: "empty" }, T("No saved message. In a message's menu, choose “Save for later”.")));
+    const rows = await Promise.all(items.map(async (it) => {
+      const room = it.acc.client.getRoom(it.roomId);
+      let ev = room && findEvent(room, it.eventId);
+      if (room && !ev) {
+        try { ev = new sdk.MatrixEvent(await it.acc.client.fetchRoomEvent(it.roomId, it.eventId)); await it.acc.client.decryptEventIfNeeded(ev); } catch { ev = null; }
+      }
+      const remove = el("button", { class: "btn small secondary", title: T("Remove from saved messages"), "aria-label": T("Remove from saved messages"), html: icon("trash", 16),
+        onclick: async (e) => { e.stopPropagation(); if (await saveSavedList(it.acc, removeSaved(savedOf(it.acc), it.eventId))) render(); } });
+      const head = ev ? el("div", { class: "m-head" }, userAvatar(ev.getSender(), 20, room), el("span", { class: "m-name" }, ev.sender?.name || room?.getMember(ev.getSender())?.name || ev.getSender()),
+        el("span", { class: "hit-room" }, "· " + (room ? roomName(room) : it.roomId)), el("span", { class: "m-time" }, new Date(ev.getTs()).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })))
+        : el("div", { class: "m-head" }, el("span", { class: "m-name" }, room ? roomName(room) : T("Room left")));
+      const body = el("div", { class: "m-body" }, ev ? eventPreviewText(ev).slice(0, 300) : T("This message is no longer available."));
+      const open = ev && room ? () => { closeTopModal(); jumpToEvent(it.roomId, it.eventId, it.acc.rec.id, ev.threadRootId); } : null;
+      return el("div", { class: "search-hit saved-hit", role: "listitem", tabindex: open ? "0" : null, onclick: open,
+        onkeydown: (e) => { if (e.key === "Enter" && open) open(); } }, el("div", { class: "saved-main" }, head, body), remove);
+    }));
+    list.replaceChildren(...rows);
+  };
+  render();
+  modal(T("Saved messages"), [list], [[T("Close"), "primary", null]], { wide: true });
 }
 
 async function togglePin(room, ev, isPinned) {

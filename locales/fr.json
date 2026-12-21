@@ -1065,5 +1065,13 @@
   "This space has no rooms yet.": "Cet espace n'a pas encore de salon.",
   "pticha {0} is available": "pticha {0} est disponible",
   "pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself.": "pticha lit le numéro de la dernière version sur GitHub au démarrage puis toutes les 6 heures. Rien n'est téléchargé ni installé tout seul.",
-  "Tell me when a new version is available": "Me prévenir quand une nouvelle version est disponible"
+  "Tell me when a new version is available": "Me prévenir quand une nouvelle version est disponible",
+  "Message saved: avatar menu → Saved messages": "Message enregistré : menu de l'avatar → Messages enregistrés",
+  "No saved message. In a message's menu, choose “Save for later”.": "Aucun message enregistré. Dans le menu d'un message, choisissez « Lire plus tard ».",
+  "Removed from saved messages": "Retiré des messages enregistrés",
+  "Remove from saved messages": "Retirer des messages enregistrés",
+  "Room left": "Salon quitté",
+  "Saved messages": "Messages enregistrés",
+  "Save for later": "Lire plus tard",
+  "This message is no longer available.": "Ce message n'est plus disponible."
 }

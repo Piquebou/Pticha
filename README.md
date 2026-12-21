@@ -85,6 +85,7 @@ The screenshots are made in the real application with fictional data (`node scri
   as read), Shift+Esc (mark everything as read), Ctrl+/ or F1 (full list)
 - **Drafts** visible in the list (pencil, "Draft: …" preview), encrypted on disk
 - **Scheduled messages** (clock button next to Send) and **reminders** ("Remind me" on a message)
+- **Saved messages** ("Save for later" on a message): list in the avatar menu, kept in the Matrix profile
 - **Custom status** with a time limit (30 min … this week) and **scheduled do not disturb** (evenings, weekends)
 - **Custom sections** in the list ("Projects", "Customers"…), order chosen by hand, saved in the profile
 - **Polls** (standard Matrix format, compatible with Element): single or multiple choice, results live or on closing
