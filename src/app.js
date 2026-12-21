@@ -975,10 +975,74 @@ function renderSpaceBar(items) {
   });
   bar.replaceChildren(home, el("div", { class: "space-sep", role: "separator" }), ...nodes);
 }
+const canEditSpace = (space) => space.currentState.maySendStateEvent("m.space.child", accOf(space)?.me);
+const serverOf = (c) => c.getDomain() || c.getUserId().split(":").slice(1).join(":");
+/** Adds a room to a space (child event; parent event in the room when allowed). */
+async function addToSpace(space, roomId) {
+  const c = roomClient(space);
+  await c.sendStateEvent(space.roomId, "m.space.child", { via: [serverOf(c)] }, roomId);
+  const room = c.getRoom(roomId);
+  if (room?.currentState.maySendStateEvent("m.space.parent", c.getUserId())) {
+    await c.sendStateEvent(roomId, "m.space.parent", { via: [serverOf(c)], canonical: true }, space.roomId).catch(() => {});
+  }
+}
+async function removeFromSpace(space, room) {
+  const c = roomClient(space);
+  try {
+    await c.sendStateEvent(space.roomId, "m.space.child", {}, room.roomId);                // an empty child event removes it
+    if (room.currentState.getStateEvents("m.space.parent", space.roomId) && room.currentState.maySendStateEvent("m.space.parent", c.getUserId()))
+      await c.sendStateEvent(room.roomId, "m.space.parent", {}, space.roomId).catch(() => {});
+    toast(T("“{0}” removed from the space", roomName(room)), "ok");
+  } catch (e) { toast(e.data?.error || e.message, true); }
+}
+/** Rooms of the account, not yet in the space, to add (several at once). */
+async function addRoomsToSpaceModal(space) {
+  const c = roomClient(space);
+  const inside = new Set(childrenOfSpace(space.roomId));
+  const rooms = c.getRooms().filter((r) => r.getMyMembership() === "join" && r.roomId !== space.roomId && !inside.has(r.roomId) && !isPackLibrary(r)
+    && (!r.isSpaceRoom() || !roomsInSpace(r.roomId, childrenOfSpace, isSpaceId).has(space.roomId)))
+    .sort((a, b) => roomName(a).localeCompare(roomName(b)));
+  const filter = el("input", { type: "search", placeholder: T("Search for a conversation"), "aria-label": T("Search for a conversation") });
+  const boxes = rooms.map((r) => ({ r, cb: el("input", { type: "checkbox", value: r.roomId }) }));
+  const list = el("div", { class: "space-add-list" }, boxes.map(({ r, cb }) => el("label", { class: "check space-add-row" }, cb, roomAvatar(r, 24),
+    el("span", {}, (r.isSpaceRoom() ? T("Space: ") : "") + roomName(r)))));
+  if (!rooms.length) list.append(el("div", { class: "empty" }, T("Every room is already in this space.")));
+  filter.addEventListener("input", () => { const q = filter.value.trim().toLowerCase(); for (const { r, cb } of boxes) cb.closest("label").hidden = !!q && !roomName(r).toLowerCase().includes(q); });
+  const ok = await modal(T("Add rooms to “{0}”", roomName(space)), [filter, list], [[T("Cancel"), "secondary", null], [T("Add"), "primary", true]], { wide: true });
+  if (!ok) return;
+  const chosen = boxes.filter(({ cb }) => cb.checked).map(({ r }) => r.roomId);
+  let n = 0;
+  for (const id of chosen) { try { await addToSpace(space, id); n++; } catch (e) { toast(e.data?.error || e.message, true); } }
+  if (n) toast(tp(n, "{0} room added to the space", "{0} rooms added to the space"), "ok");
+}
+/** New space: name, topic, private (invitation) or public; then selected in the bar. */
+async function createSpaceModal() {
+  if (!(await pickAccount(T("Create a space: on which account?")))) return;
+  const name = el("input", { placeholder: T("Company, team, project…"), "aria-label": T("Name") });
+  const topic = el("input", { placeholder: T("Optional"), "aria-label": T("Topic") });
+  const priv = el("input", { type: "checkbox", checked: true });
+  const ok = await modal(T("Create a space"), [
+    el("p", { class: "hint" }, T("A space groups rooms (and other spaces): its members find them in one place.")),
+    el("label", {}, T("Name"), name), el("label", {}, T("Topic"), topic),
+    el("label", { class: "check" }, priv, el("span", {}, T("Private"), el("div", { class: "hint" }, T("Only invited people can join.")))),
+  ], [[T("Cancel"), "secondary", null], [T("Create"), "primary", () => (name.value.trim() ? true : (toast(T("Enter a name"), true), KEEP))]]);
+  if (!ok) return;
+  try {
+    const { room_id } = await client.createRoom({ name: name.value.trim(), topic: topic.value.trim() || undefined, preset: priv.checked ? "private_chat" : "public_chat",
+      visibility: "private", creation_content: { type: "m.space" },
+      // in a space, only moderators write (its content is the list of rooms, not messages)
+      power_level_content_override: { events_default: 100, invite: priv.checked ? 50 : 0 } });
+    let tries = 0;
+    const wait = () => (joinedSpaces().has(room_id) ? selectSpace(room_id) : ++tries < 150 && setTimeout(wait, 200));
+    wait();
+  } catch (e) { toast(e.data?.error || e.message, true); }
+}
 function spaceMenuItems(space) {
   return [
     { icon: "check", label: T("Mark as read"), action: () => markSpaceRead(space) },
     { icon: "directory", label: T("Browse the space"), action: () => browseSpace(space) },
+    canEditSpace(space) ? { icon: "plus", label: T("Add existing rooms…"), action: () => addRoomsToSpaceModal(space) } : null,
+    canEditSpace(space) ? { icon: "user", label: T("Invite to the space"), action: () => { useAccount(accOf(space)); inviteModal(space.roomId); } } : null,
     "-",
     { icon: "door", label: T("Leave the space"), danger: true, action: () => leaveRoom(space) },
   ];
@@ -1294,10 +1358,21 @@ function roomItem(room, info) {
   return item;
 }
 
+/** Notification level of a room (title and the three choices). */
+function roomNotifItems(room) {
+  const lvl = roomNotifLevel(room);
+  return [
+    { title: T("Notifications") },
+    { label: T("All messages"), checked: lvl === "all", action: () => setRoomNotifLevel(room, "all") },
+    { label: T("Mentions only"), checked: lvl === "mentions", action: () => setRoomNotifLevel(room, "mentions") },
+    { label: T("Off"), checked: lvl === "mute", action: () => setRoomNotifLevel(room, "mute") },
+  ];
+}
 function roomMenuItems(room) {
   const fav = !!room.tags["m.favourite"];
   const u = unreadInfo(room);
-  const lvl = roomNotifLevel(room);
+  const space = currentSpace();
+  const inSpace = space && childrenOfSpace(space.roomId).includes(room.roomId) && space.currentState.maySendStateEvent("m.space.child", accOf(space)?.me);
   return [
     u.any ? { icon: "read-all", label: T("Mark as read"), action: () => markRead(room, true) } : { icon: "unread", label: T("Mark as unread"), action: () => markUnread(room) },
     { icon: "star", label: fav ? T("Remove from favourites") : T("Add to favourites"), action: () => toggleFav(room) },
@@ -1307,11 +1382,9 @@ function roomMenuItems(room) {
       { label: T("Move down in the section"), action: () => saveSections(stepRoomInSection(userSections(), room.roomId, 1)) },
       { label: T("Remove from the section"), action: () => saveSections(placeRoom(userSections(), room.roomId, null)) }] : []),
     "-",
-    { title: T("Notifications") },
-    { label: T("All messages"), checked: lvl === "all", action: () => setRoomNotifLevel(room, "all") },
-    { label: T("Mentions only"), checked: lvl === "mentions", action: () => setRoomNotifLevel(room, "mentions") },
-    { label: T("Off"), checked: lvl === "mute", action: () => setRoomNotifLevel(room, "mute") },
+    ...roomNotifItems(room),
     "-",
+    inSpace ? { icon: "close", label: T("Remove from the space “{0}”", roomName(space)), action: () => removeFromSpace(space, room) } : null,
     { icon: "door", label: T("Leave"), danger: true, action: () => leaveRoom(room) },
   ];
 }
@@ -1591,6 +1664,7 @@ $("#nb-display").addEventListener("click", (e) => {
 $("#nb-create").addEventListener("click", (e) => menuAt(e.currentTarget, [
   { icon: "at", label: T("Direct message"), action: newDMModal },
   { icon: "hash", label: T("Room"), action: createRoomModal },
+  { icon: "directory", label: T("Space"), action: createSpaceModal },
   { icon: "list-bullets", label: T("List section"), action: newSectionPrompt },
   "-",
   { icon: "door", label: T("Join a room"), action: joinModal },
@@ -3615,7 +3689,7 @@ $("#tb-more").addEventListener("click", (e) => {
     { icon: "file", label: T("Files"), action: showFiles },
     { icon: "pin", label: T("Pinned messages"), action: showPinned },
     "-",
-    { icon: "bell", label: T("Notifications…"), action: () => { const r = e.target.getBoundingClientRect(); showMenu(r.left - 200, r.bottom, roomMenuItems(room).slice(3, 7)); } },
+    { icon: "bell", label: T("Notifications…"), action: () => { const r = e.target.getBoundingClientRect(); showMenu(r.left - 200, r.bottom, roomNotifItems(room)); } },
     !isDM(room) ? { icon: "user", label: T("Invite users"), action: inviteModal } : null,
     room.currentState.maySendStateEvent("m.room.name", me) && !isDM(room) ? { icon: "edit", label: T("Edit room"), action: editRoomModal } : null,
     { icon: "download", label: T("Export the conversation…"), action: () => exportModal(room) },
@@ -3991,8 +4065,9 @@ async function newDMModal() {
   if (v?.length) startDM(v);
 }
 
-async function inviteModal() {
-  const roomId = currentRoomId;
+/** Invites people to the open room, or to the given room (e.g. a space). */
+async function inviteModal(target) {
+  const roomId = typeof target === "string" ? target : currentRoomId;
   const p = userPicker(true);
   const v = await modal(T("Invite users"), el("label", {}, T("People"), p.node), [[T("Cancel"), "secondary", null], [T("Invite"), "primary", () => p.get()]]);
   for (const uid of v || []) client.invite(roomId, uid).then(() => toast(T("Invitation sent to {0}", uid), "ok")).catch((e) => toast(e.data?.error || e.message, true));
@@ -4025,7 +4100,11 @@ async function createRoomModal() {
     if (enc.checked) opts.initial_state.push({ type: "m.room.encryption", state_key: "", content: { algorithm: "m.megolm.v1.aes-sha2" } });
     opts.power_level_content_override = { ...(ro.checked ? { events_default: 50 } : {}), ...(everyone.checked ? { notifications: { room: 0 } } : {}) };
     const { room_id } = await client.createRoom(opts);
-    const wait = () => (client.getRoom(room_id) ? openRoom(room_id, true, activeAcc?.rec.id) : setTimeout(wait, 200));
+    // created while a space is selected: added to it (when allowed)
+    const space = currentSpace();
+    if (space && accOf(space)?.client === client && canEditSpace(space)) await addToSpace(space, room_id).catch((e) => toast(e.data?.error || e.message, true));
+    let tries = 0;
+    const wait = () => (client.getRoom(room_id) ? openRoom(room_id, true, activeAcc?.rec.id) : ++tries < 150 && setTimeout(wait, 200));
     wait();
   } catch (e) { toast(e.data?.error || e.message, true); }
 }

@@ -51,6 +51,17 @@ describe("custom sections", () => {
     await expect.poll(() => sectionRooms("Projects"), { timeout: 15000 }).toEqual(["room-007", "room-003", "room-001"]);
   });
 
+  it("room in a section: \"Notifications…\" of the room menu still shows the notification choices", async () => {
+    await roomItem(s.page, "room-003").click();
+    await s.page.click("#tb-more");
+    await s.page.click("#ctxmenu >> text=Notifications…");
+    const menu = await s.page.textContent("#ctxmenu");
+    expect(menu).toContain("All messages");
+    expect(menu).toContain("Mentions only");
+    expect(menu).not.toContain("Move up in the section");
+    await s.page.keyboard.press("Escape");
+  });
+
   it("saved in the Matrix profile (follows the user across devices)", async () => {
     const data = await accountData(fx().users.dave, "io.github.piquebou.pticha.sections");
     expect(data.sections).toHaveLength(1);

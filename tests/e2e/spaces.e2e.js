@@ -78,5 +78,31 @@ describe("spaces", () => {
     const r = await fetch(`${fx().hs}/_matrix/client/v3/joined_rooms`, { headers: { Authorization: "Bearer " + fx().users.gina.token } });
     expect((await r.json()).joined_rooms).toContain(ids.open);
   });
+  it("create a space: it appears selected in the bar; existing rooms can be added to it", async () => {
+    const name = `Projects ${fx().run}`;
+    await s.page.click("#nb-create");
+    await s.page.click("#ctxmenu >> text=Space");
+    await s.page.fill('.modal input[aria-label="Name"]', name);
+    await s.page.click(".modal footer >> text=Create");
+    await expect.poll(() => spaceBtn(name).getAttribute("aria-pressed").catch(() => null), { timeout: 20000 }).toBe("true");
+    await spaceBtn(name).click({ button: "right" });
+    await s.page.click("#ctxmenu >> text=Add existing rooms…");
+    await s.page.locator(".space-add-row", { hasText: `outside-${fx().run}` }).locator("input").check();
+    await s.page.click(".modal footer >> text=Add");
+    await expect.poll(listText, { timeout: 20000 }).toContain(`outside-${fx().run}`);
+  });
+  it("a room created while the space is selected goes into it; \"Remove from the space\" takes it out", async () => {
+    const room = `inside-${fx().run}`;
+    await s.page.click("#nb-create");
+    await s.page.click('#ctxmenu >> text="Room"');
+    await s.page.fill(".modal input[placeholder='room-name']", room);
+    await s.page.click(".modal footer .btn.primary");
+    await expect.poll(() => s.page.textContent("#rh-name").catch(() => ""), { timeout: 20000 }).toContain(room);
+    await expect.poll(listText, { timeout: 20000 }).toContain(room);
+    await roomItem(s.page, `outside-${fx().run}`).click({ button: "right" });
+    await s.page.click("#ctxmenu >> text=/Remove from the space/");
+    await expect.poll(listText, { timeout: 20000 }).not.toContain(`outside-${fx().run}`);
+    expect(await listText()).toContain(room);
+  });
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });

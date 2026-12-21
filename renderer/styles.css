@@ -702,3 +702,5 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .knock-banner span{flex:1}
 .knock-list{min-height:120px;max-height:60vh;overflow-y:auto}
 .modal-sub{font-size:15px;margin:18px 0 4px}
+.space-add-list{max-height:55vh;overflow-y:auto;margin-top:8px}
+.space-add-row{display:flex;align-items:center;gap:8px;padding:4px 0}

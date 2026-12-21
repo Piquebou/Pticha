@@ -1134,5 +1134,20 @@
   "{0} messages exported": {
     "one": "{0} mensagem exportada",
     "other": "{0} mensagens exportadas"
+  },
+  "“{0}” removed from the space": "“{0}” removida do espaço",
+  "Add existing rooms…": "Adicionar salas existentes…",
+  "Add rooms to “{0}”": "Adicionar salas a “{0}”",
+  "A space groups rooms (and other spaces): its members find them in one place.": "Um espaço agrupa salas (e outros espaços): seus membros as encontram em um só lugar.",
+  "Company, team, project…": "Empresa, equipe, projeto…",
+  "Create a space": "Criar um espaço",
+  "Create a space: on which account?": "Criar um espaço: em qual conta?",
+  "Every room is already in this space.": "Todas as salas já estão neste espaço.",
+  "Invite to the space": "Convidar para o espaço",
+  "Remove from the space “{0}”": "Remover do espaço “{0}”",
+  "Space": "Espaço",
+  "{0} rooms added to the space": {
+    "one": "{0} sala adicionada ao espaço",
+    "other": "{0} salas adicionadas ao espaço"
   }
 }
