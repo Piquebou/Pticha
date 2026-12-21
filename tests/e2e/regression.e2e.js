@@ -137,35 +137,26 @@ describe("editing a message several times", () => {
   });
   it("editing a message with a mention keeps the mention (pill and m.mentions)", async () => {
     const bob = fx().users.bob;
-    // members loaded first (members panel): the suggestion list is then not redrawn while bob is being picked
-    await s.page.click("#tb-members");
-    await s.page.locator("#contextbar", { hasText: bob.name }).waitFor({ timeout: 30000 });
-    await s.page.click("#cb-close");
-    // bob listed: the list is computed on input; if it is not there yet, the mention is typed again
-    const option = s.page.locator("#popover:not(.hidden) >> text=" + bob.name).first();
-    for (let attempt = 0; attempt < 15; attempt++) {
-      await s.page.fill(composer, "");
-      await s.page.type(composer, "Ping @" + bob.name);
-      if (await option.waitFor({ timeout: 2000 }).then(() => true, () => false)) break;
-    }
-    await option.click();                                                    // chosen in the list: a real mention
-    await expect.poll(() => s.page.locator("#popover:not(.hidden)").count()).toBe(0);
-    await s.page.type(composer, "please");
-    await s.page.keyboard.press("Enter");
-    const ping = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: "please" }) }).last();
-    await expect.poll(() => ping().locator("a.pill").getAttribute("data-mx").catch(() => null), { timeout: 15000 }).toBe(bob.userId);
-    await expect.poll(() => ping().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);     // final ID (not the local echo)
+    // the message with its mention is sent through the API (the suggestion list has its own tests): what is
+    // tested here is the edit made in pticha
+    const tag = "please-" + fx().run.slice(-5);
+    await sendAs(fx().users.alice, fx().rooms.general, { msgtype: "m.text", body: `Ping @${bob.name} ${tag}`, format: "org.matrix.custom.html",
+      formatted_body: `Ping <a href="https://matrix.to/#/${bob.userId}">@${bob.name}</a> ${tag}`, "m.mentions": { user_ids: [bob.userId] } });
+    const ping = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: tag }) }).last();
+    await expect.poll(() => ping().locator("a.pill").getAttribute("data-mx").catch(() => null), { timeout: 20000 }).toBe(bob.userId);
+    await expect.poll(() => ping().getAttribute("data-id"), { timeout: 15000 }).toMatch(/^\$/);
+    await s.page.fill(composer, "");
     const id = await ping().getAttribute("data-id");
     await s.page.keyboard.press("ArrowUp");
-    await expect.poll(() => s.page.inputValue(composer)).toContain("please");
-    await s.page.fill(composer, (await s.page.inputValue(composer)).replace("please", "please, edited"));
+    await expect.poll(() => s.page.inputValue(composer)).toContain(tag);
+    await s.page.fill(composer, (await s.page.inputValue(composer)).replace(tag, tag + ", edited"));
     await s.page.keyboard.press("Enter");
     const msg = s.page.locator(`#timeline .msg[data-id="${id}"]`);
-    await expect.poll(() => msg.locator(".m-body").textContent(), { timeout: 15000 }).toContain("please, edited");
+    await expect.poll(() => msg.locator(".m-body").textContent(), { timeout: 15000 }).toContain(tag + ", edited");
     expect(await msg.locator("a.pill").getAttribute("data-mx")).toBe(bob.userId);
     // on the server: the edit still mentions bob (link and m.mentions)
     const serverEdit = async () => (await (await fetch(`${fx().hs}/_matrix/client/v1/rooms/${encodeURIComponent(fx().rooms.general)}/relations/${encodeURIComponent(id)}/m.replace`,
-      { headers: { Authorization: "Bearer " + fx().users.alice.token } })).json()).chunk.find((e) => e.content["m.new_content"]?.body.includes("please, edited"));
+      { headers: { Authorization: "Bearer " + fx().users.alice.token } })).json()).chunk.find((e) => e.content["m.new_content"]?.body.includes(tag + ", edited"));
     await expect.poll(serverEdit, { timeout: 15000 }).toBeTruthy();
     const edited = (await serverEdit()).content["m.new_content"];
     expect(edited["m.mentions"].user_ids).toEqual([bob.userId]);
