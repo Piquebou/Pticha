@@ -69,7 +69,7 @@ const MAIN_TEXTS = {
     copyImage: "Copy image", addToDictionary: "Add to dictionary" },
   ...require("./locales/main.json"),
 };
-const isValidLanguage = (l) => l === "en" || l === "fr" || l === "es" || l === "de";
+const isValidLanguage = (l) => l === "en" || l === "fr" || l === "es" || l === "de" || l === "it";
 
 const APP_NAME = "pticha";
 /**

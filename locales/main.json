@@ -79,5 +79,32 @@
     "copyLink": "Linkadresse kopieren",
     "copyImage": "Bild kopieren",
     "addToDictionary": "Zum Wörterbuch hinzufügen"
+  },
+  "it": {
+    "open": "Apri pticha",
+    "quit": "Esci",
+    "unread": {
+      "one": "{0} non letto",
+      "other": "{0} non letti"
+    },
+    "activeTitle": "pticha è ancora attivo",
+    "activeTray": "pticha continua a ricevere i tuoi messaggi nell'area di notifica. Clic destro sulla sua icona → Esci per chiuderlo.",
+    "activeNoTray": "pticha continua a ricevere i tuoi messaggi in background. Avvia di nuovo pticha per mostrarne la finestra.",
+    "authOk": "Accesso effettuato",
+    "authFail": "Accesso interrotto",
+    "authBack": "Puoi chiudere questa scheda e tornare a pticha.",
+    "view": "Vista",
+    "about": "Informazioni su pticha",
+    "hide": "Nascondi pticha",
+    "quitApp": "Esci da pticha",
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "cut": "Taglia",
+    "copy": "Copia",
+    "paste": "Incolla",
+    "selectAll": "Seleziona tutto",
+    "copyLink": "Copia indirizzo del link",
+    "copyImage": "Copia immagine",
+    "addToDictionary": "Aggiungi al dizionario"
   }
 }
