@@ -1112,5 +1112,27 @@
   "{0} requests to join": {
     "one": "{0} solicitud para unirse",
     "other": "{0} solicitudes para unirse"
+  },
+  "Data (JSON)": "Datos (JSON)",
+  "(edited)": "(editado)",
+  "Export": "Exportar",
+  "Export failed: {0}": "Error al exportar: {0}",
+  "Export the conversation": "Exportar la conversación",
+  "Export the conversation…": "Exportar la conversación…",
+  "Format": "Formato",
+  "in a thread": "en un hilo",
+  "Messages already loaded": "Mensajes ya cargados",
+  "Preparing the export…": "Preparando la exportación…",
+  "Readable page (HTML)": "Página legible (HTML)",
+  "The whole history (may take a while)": "Todo el historial (puede tardar)",
+  "This conversation is end-to-end encrypted: this file contains its messages in clear text.": "Esta conversación está cifrada de extremo a extremo: este archivo contiene sus mensajes en claro.",
+  "This room is encrypted: the file will contain its messages in clear text. Keep it in a safe place.": "Esta sala está cifrada: el archivo contendrá sus mensajes en claro. Guárdelo en un lugar seguro.",
+  "{0} messages, exported on {1} by {2}": {
+    "one": "{0} mensaje, exportado el {1} por {2}",
+    "other": "{0} mensajes, exportados el {1} por {2}"
+  },
+  "{0} messages exported": {
+    "one": "{0} mensaje exportado",
+    "other": "{0} mensajes exportados"
   }
 }

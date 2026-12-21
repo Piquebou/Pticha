@@ -91,6 +91,8 @@ The screenshots are made in the real application with fictional data (`node scri
 - **Drafts** visible in the list (pencil, "Draft: …" preview), encrypted on disk
 - **Scheduled messages** (clock button next to Send) and **reminders** ("Remind me" on a message)
 - **Saved messages** ("Save for later" on a message): list in the avatar menu, kept in the Matrix profile
+- **Export a conversation** (room menu): readable page (HTML, no script) or data (JSON), loaded messages or the
+  whole history; a warning reminds that an encrypted room is exported in clear text
 - **Custom status** with a time limit (30 min … this week) and **scheduled do not disturb** (evenings, weekends)
 - **Custom sections** in the list ("Projects", "Customers"…), order chosen by hand, saved in the profile
 - **Polls** (standard Matrix format, compatible with Element): single or multiple choice, results live or on closing

@@ -22,6 +22,7 @@ import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, aggrega
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
 import { MAX_VOICE_MS, pickRecorderMime, voiceFileName, waveform, readWaveform, isVoiceMessage, audioDuration, formatDuration, voiceContent } from "./voice.js";
+import { exportFileName, exportHtml, exportJson } from "./export.js";
 import { setMediaClients, mediaUrl, cachedMediaUrl, encryptAttachment, imageSize, makeThumbnail } from "./media.js";
 import { AdminApi } from "./admin.js";
 import { MasAdminApi } from "./masadmin.js";
@@ -3617,6 +3618,7 @@ $("#tb-more").addEventListener("click", (e) => {
     { icon: "bell", label: T("Notifications…"), action: () => { const r = e.target.getBoundingClientRect(); showMenu(r.left - 200, r.bottom, roomMenuItems(room).slice(3, 7)); } },
     !isDM(room) ? { icon: "user", label: T("Invite users"), action: inviteModal } : null,
     room.currentState.maySendStateEvent("m.room.name", me) && !isDM(room) ? { icon: "edit", label: T("Edit room"), action: editRoomModal } : null,
+    { icon: "download", label: T("Export the conversation…"), action: () => exportModal(room) },
     "-",
     { icon: "door", label: T("Leave"), danger: true, action: () => leaveRoom(room) },
   ], { alignRight: true });
@@ -4093,6 +4095,59 @@ async function editRoomModal() {
     if (avatar.files[0]) { const up = await client.uploadContent(avatar.files[0], { type: avatar.files[0].type }); await client.sendStateEvent(room.roomId, "m.room.avatar", { url: up.content_uri }, ""); }
     toast(T("Room updated"), "ok");
   } catch (e) { toast(e.data?.error || e.message, true); }
+}
+
+/** Export of the conversation: readable page (HTML) or data (JSON), loaded messages or the whole history. */
+async function exportModal(room) {
+  const c = roomClient(room);
+  const format = el("select", { "aria-label": T("Format") }, el("option", { value: "html" }, T("Readable page (HTML)")), el("option", { value: "json" }, T("Data (JSON)")));
+  const range = el("select", { "aria-label": T("Messages") }, el("option", { value: "loaded" }, T("Messages already loaded")), el("option", { value: "all" }, T("The whole history (may take a while)")));
+  const encrypted = room.hasEncryptionStateEvent();
+  const ok = await modal(T("Export the conversation"), [el("label", {}, T("Format"), format), el("label", {}, T("Messages"), range),
+    encrypted ? el("p", { class: "hint warn" }, T("This room is encrypted: the file will contain its messages in clear text. Keep it in a safe place.")) : null],
+  [[T("Cancel"), "secondary", null], [T("Export"), "primary", true]]);
+  if (!ok) return;
+  const t = toast(T("Preparing the export…"), "", null, 600000);
+  try {
+    if (range.value === "all") {
+      // whole history: older messages loaded page by page (20,000 events at most)
+      const tl = room.getLiveTimeline();
+      for (let i = 0; i < 200 && tl.getPaginationToken(sdk.EventTimeline.BACKWARDS) && room.getLiveTimeline().getEvents().length < 20000; i++) {
+        if (!(await c.paginateEventTimeline(room.getLiveTimeline(), { backwards: true, limit: 100 }))) break;
+      }
+    }
+    const events = allLoadedEvents(room).filter((e) => !e.isRedacted() && !e.isDecryptionFailure() && e.getType() !== "m.room.encrypted")
+      .sort((a, b) => a.getTs() - b.getTs());
+    const now = new Date();
+    let data, mime, ext;
+    if (format.value === "json") {
+      data = exportJson({ roomId: room.roomId, room: roomName(room), encrypted, exportedAtTs: +now, exportedBy: c.getUserId() },
+        events.map((e) => ({ event_id: e.getId(), sender: e.getSender(), origin_server_ts: e.getTs(), type: e.getType(), content: e.getContent(),
+          ...(e.threadRootId && e.threadRootId !== e.getId() ? { thread_root: e.threadRootId } : {}) })));
+      mime = "application/json"; ext = "json";
+    } else {
+      const items = events.map((e) => {
+        const ct = e.getContent();
+        const media = ["m.image", "m.video", "m.audio", "m.file"].includes(ct.msgtype) || e.getType() === "m.sticker";
+        return { id: e.getId(), sender: e.getSender(), senderName: e.sender?.name || e.getSender(), ts: e.getTs(),
+          time: new Date(e.getTs()).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }),
+          day: new Date(e.getTs()).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+          ...(media ? { text: eventPreviewText(e), attachment: ct.body || ct.filename || "" }
+            : ct.format === "org.matrix.custom.html" && ct.formatted_body ? { html: sanitizeMessageHtml(ct.formatted_body).replace(/<img\b[^>]*>/gi, "") } : { text: eventPreviewText(e) }),
+          thread: !!(e.threadRootId && e.threadRootId !== e.getId()), edited: !!e.replacingEventId() };
+      });
+      data = exportHtml({ room: roomName(room), encrypted, lang: getLanguage(), labels: { inThread: T("in a thread"), edited: T("(edited)"),
+        summary: tp(items.length, "{0} message, exported on {1} by {2}", "{0} messages, exported on {1} by {2}", now.toLocaleString(locale()), c.getUserId()),
+        encrypted: T("This conversation is end-to-end encrypted: this file contains its messages in clear text.") } }, items);
+      mime = "text/html"; ext = "html";
+    }
+    const url = URL.createObjectURL(new Blob([data], { type: mime + ";charset=utf-8" }));
+    const a = el("a", { href: url, download: exportFileName(roomName(room), now, ext) });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(tp(events.length, "{0} message exported", "{0} messages exported"), "ok");
+  } catch (e) { toast(T("Export failed: {0}", e.data?.error || e.message), true); }
+  finally { t.remove(); }
 }
 
 async function directoryModal() {
