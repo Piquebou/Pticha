@@ -74,7 +74,9 @@ export function fmtSize(n) {
   const u = [T("B"), T("KB"), T("MB"), T("GB")];
   let i = 0;
   while (n >= 1024 && i < 3) { n /= 1024; i++; }
-  return n.toFixed(i ? 1 : 0).replace(".", locale() === "fr-FR" ? "," : ".") + " " + u[i];
+  // decimal separator of the interface language ("1,5 MB" in French, Spanish, German, Italian, Portuguese)
+  const sep = (1.5).toLocaleString(locale()).charAt(1);
+  return n.toFixed(i ? 1 : 0).replace(".", sep === "," ? "," : ".") + " " + u[i];
 }
 
 // ----- avatar colours -----

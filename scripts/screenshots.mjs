@@ -113,7 +113,11 @@ async function seed(u) {
   const dmLiam = await room(liam, "", [emma], { is_direct: true, preset: "trusted_private_chat" });
   await api("PUT", `/_matrix/client/v3/user/${q(emma.userId)}/account_data/m.direct`, { token: emma.token, body: { [liam.userId]: [dmLiam] } });
   await send(liam, dmLiam, text("Can you review my pull request when you have a minute?"));
-  return { general, design, release };
+  // a space grouping the team's rooms (bar of spaces on the left)
+  const space = await room(emma, "Northwind", everyone, { creation_content: { type: "m.space" } });
+  for (const [child, order] of [[general, "a"], [design, "b"], [release, "c"]])
+    await api("PUT", `/_matrix/client/v3/rooms/${q(space)}/state/m.space.child/${q(child)}`, { token: emma.token, body: { via: [emma.userId.split(":")[1]], order } });
+  return { general, design, release, space };
 }
 
 // ----- application -----

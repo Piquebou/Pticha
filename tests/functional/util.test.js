@@ -60,6 +60,13 @@ describe("formats", () => {
     expect(fmtSize(5 * 1024 * 1024)).toBe("5.0 MB");
     expect(fmtSize(3 * 1024 ** 3)).toBe("3.0 GB");
   });
+  it("file sizes: decimal comma in the languages that use it", async () => {
+    const { _setLanguage } = await import("../../src/i18n.js");
+    try {
+      for (const l of ["fr", "es", "de", "it", "pt"]) { _setLanguage(l); expect(fmtSize(1536 * 1024), l).toMatch(/^1,5 /); }
+      _setLanguage("en"); expect(fmtSize(1536 * 1024)).toBe("1.5 MB");
+    } finally { _setLanguage("en"); }
+  });
   it("relative dates", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 10, 29, 15, 0));
