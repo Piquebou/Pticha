@@ -86,7 +86,7 @@ const isMod = (e) => (PLATFORM === "darwin" ? e.metaKey : e.ctrlKey);
 
 const DEFAULT_PREFS = {
   viewMode: "extended", showAvatars: true, sort: "activity", groupUnread: false, groupFav: true, groupType: true,
-  sendOnEnter: true, closeToTray: true, notifications: true, sound: true, urlPreviews: true, showJoinLeave: true,
+  sendOnEnter: true, closeToTray: true, notifications: true, sound: true, urlPreviews: true, showJoinLeave: true, updateCheck: true,
   quietHours: { enabled: false, days: [1, 2, 3, 4, 5], start: "18:30", end: "08:30", weekend: true },
   uiScale: 100, density: "comfortable", highContrast: false, reduceMotion: false,
 };
@@ -530,6 +530,21 @@ const isCurrent = (room) => !!room && room.roomId === currentRoomId && room.clie
 
 let appVersion = "";
 window.desktop?.appVersion?.().then((v) => { appVersion = String(v || ""); renderSyncState(); }).catch(() => {});
+
+// New version: notice at the bottom of the list, with a link to the release page (nothing is installed by itself).
+// "Later" hides it until the next version.
+async function checkUpdate() {
+  const box = $("#update-note");
+  if (!prefs.updateCheck || !window.desktop?.checkUpdate) return box.classList.add("hidden");
+  const r = await window.desktop.checkUpdate().catch(() => null);
+  if (!r?.version || localStorage.getItem("pticha.updateDismissed") === r.version) return box.classList.add("hidden");
+  box.replaceChildren(el("span", { class: "un-text" }, T("pticha {0} is available", r.version)),
+    el("button", { class: "btn small primary", onclick: () => window.desktop.openExternal(r.url) }, T("Download")),
+    el("button", { class: "btn small secondary", onclick: () => { localStorage.setItem("pticha.updateDismissed", r.version); box.classList.add("hidden"); } }, T("Later")));
+  box.classList.remove("hidden");
+}
+setTimeout(checkUpdate, 20000);
+setInterval(checkUpdate, 6 * 3600e3);
 function renderSyncState() {
   const s = $("#sync-state");
   if (!s) return;
@@ -4123,9 +4138,9 @@ function serverNotificationsSection() {
   });
 }
 async function prefsModal() {
-  const row = (key, title, desc) => {
+  const row = (key, title, desc, onChange) => {
     const cb = el("input", { type: "checkbox", checked: !!prefs[key] });
-    cb.addEventListener("change", () => { prefs[key] = cb.checked; savePrefs(); if (key === "closeToTray") window.desktop?.setCloseToTray?.(cb.checked); if (key === "notifications" && cb.checked && Notification.permission === "default") Notification.requestPermission(); scheduleTimeline(); });
+    cb.addEventListener("change", () => { prefs[key] = cb.checked; savePrefs(); onChange?.(); if (key === "closeToTray") window.desktop?.setCloseToTray?.(cb.checked); if (key === "notifications" && cb.checked && Notification.permission === "default") Notification.requestPermission(); scheduleTimeline(); });
     return el("label", { class: "toggle-row", style: { marginTop: 0 } }, el("div", {}, title, el("small", {}, desc)), cb);
   };
   const enterSel = el("select", {}, el("option", { value: "1" }, T("Enter sends, Shift+Enter = new line")), el("option", { value: "0" }, T("{0}+Enter sends, Enter = new line", MOD)));
@@ -4142,6 +4157,7 @@ async function prefsModal() {
       T("pticha shows its own notification, bottom right, to reply or mark as read without opening pticha. It does not follow the system's do-not-disturb mode (pticha's \"Busy\" status and quiet hours apply).")),
     row("sound", T("Notification sound"), T("Play a sound when a message arrives.")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),
+    row("updateCheck", T("Tell me when a new version is available"), T("pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself."), checkUpdate),
     row("showJoinLeave", T("Join and leave messages"), T("Show “joined / left the room”.")),
     accessibilitySection(),
     quietHoursSection(),

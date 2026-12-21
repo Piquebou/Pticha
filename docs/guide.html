@@ -85,7 +85,8 @@
   <p>If another of your devices is still signed in, verify the new one from it, then create a new key in <em>Security and encryption</em>.
     Otherwise the encrypted history cannot be read any more (that is the point of end-to-end encryption); new messages will work after a reset.</p></details>
 <details><summary>Does pticha collect data?</summary>
-  <p>No. No telemetry, no analytics, no third-party service: pticha only talks to your Matrix server(s).
+  <p>No. No telemetry, no analytics: pticha talks to your Matrix server(s), and reads the number of the latest version on GitHub
+    to tell you about updates (no personal data; <em>Preferences</em> → <em>Tell me when a new version is available</em> turns it off).
     Images in messages are never loaded from external sites.</p></details>
 <details><summary>Where is my data stored, and is it protected?</summary>
   <p>On your computer. Session tokens, encryption keys, the media cache, drafts and scheduled messages are encrypted (AES-256-GCM)
@@ -96,7 +97,8 @@
   <p>On Windows and Linux it goes to the notification area so you keep receiving messages. Right-click its icon → <em>Quit</em>,
     or turn it off in <em>Preferences</em> → <em>Keep pticha running when closed</em>.</p></details>
 <details><summary>How do I update?</summary>
-  <p>Install the new version over the old one: your settings and accounts are kept.
+  <p>pticha tells you at the bottom of the conversation list when a new version is out. Install it over the old one:
+    your settings and accounts are kept.
     In a company, your IT team can deploy updates for you (see <a href="deploy.html">Deployment</a>).</p></details>
 <details><summary>Something does not work</summary>
   <p>Turn on <em>Preferences</em> → <em>Debug mode</em>, reproduce the problem, then copy the <em>Debug log</em> (account menu) into

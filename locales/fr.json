@@ -1062,5 +1062,8 @@
   "Space: ": "Espace : ",
   "Space “{0}”": "Espace « {0} »",
   "Space options": "Options de l'espace",
-  "This space has no rooms yet.": "Cet espace n'a pas encore de salon."
+  "This space has no rooms yet.": "Cet espace n'a pas encore de salon.",
+  "pticha {0} is available": "pticha {0} est disponible",
+  "pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself.": "pticha lit le numéro de la dernière version sur GitHub au démarrage puis toutes les 6 heures. Rien n'est téléchargé ni installé tout seul.",
+  "Tell me when a new version is available": "Me prévenir quand une nouvelle version est disponible"
 }

@@ -119,4 +119,27 @@ function popupBounds(workArea, height, width = 380, margin = 12) {
   return { x: workArea.x + workArea.width - width - margin, y: workArea.y + workArea.height - h - margin, width, height: h };
 }
 
-module.exports = { cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };
+// ----- New version notice -----
+const RELEASES_URL = "https://github.com/Piquebou/Pticha/releases/";
+/** "1.2.3" → [1, 2, 3], or null (pre-releases and anything else are ignored). */
+const parseVersion = (v) => { const m = /^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(String(v || "")); return m ? m.slice(1).map(Number) : null; };
+/** Is version a newer than version b? */
+function isNewerVersion(a, b) {
+  const x = parseVersion(a), y = parseVersion(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+/**
+ * Latest release given by the GitHub API, checked: { version, url } when it is newer than the running version,
+ * otherwise null. Only a page of the project's releases can be opened (never a file to run).
+ */
+function newerRelease(release, current) {
+  if (!release || typeof release !== "object" || release.draft || release.prerelease) return null;
+  const version = String(release.tag_name || "").replace(/^v/, "");
+  if (!parseVersion(version) || !isNewerVersion(version, current)) return null;
+  const url = RELEASES_URL + "tag/v" + version;
+  return { version, url };
+}
+
+module.exports = { isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };

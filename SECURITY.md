@@ -24,6 +24,9 @@ Include the pticha version, the operating system and, if possible, the steps to 
   session tokens, media cache, Matrix encryption key database, conversation list index
   (names and previews, shown at start-up), drafts, scheduled messages and reminders; without system protection,
   this data stays in memory and is never written in clear
+- **New version notice**: pticha reads the number of the latest release from the GitHub API (no account, no
+  personal data); the notice only opens the release page in the browser, nothing is downloaded or run by itself.
+  Can be turned off in *Preferences*
 - **Search**: encrypted rooms are searched on the device only, in memory (nothing is sent to the server or written to disk)
 - Matrix **end-to-end encryption**; warning before forwarding an encrypted message to an unencrypted room
 - **Build**: locked dependencies (`package-lock.json`), GitHub Actions pinned to an exact commit

@@ -673,3 +673,6 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .space-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .space-browse{min-height:240px;max-height:60vh;overflow-y:auto;margin-bottom:8px}
 :root[data-motion="reduce"] .space-btn::before{transition:none}
+/* New version notice (bottom of the conversation list) */
+.update-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 12px;padding:10px 12px;border-radius:var(--radius);background:var(--bg-main);border:1px solid var(--g-250);font-size:13px}
+.update-note .un-text{flex:1 1 100%;font-weight:600;color:var(--text-strong)}

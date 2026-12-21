@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const path = require("path");
 const http = require("http");
 const { pathToFileURL } = require("url");
-const { cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
+const { newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
 
 // Privileged "app://" scheme: allows fetch() of the encryption WASM and persistent IndexedDB
 protocol.registerSchemesAsPrivileged([
@@ -319,6 +319,15 @@ app.whenReady().then(() => {
     if (!popup.isVisible()) popup.showInactive();                 // never steals the focus
   });
   handle("app-version", () => app.getVersion());
+  // New version: the latest release number is read on GitHub (nothing is downloaded or installed);
+  // the window shows a notice with a link to the release page.
+  handle("check-update", async () => {
+    try {
+      const r = await net.fetch("https://api.github.com/repos/Piquebou/Pticha/releases/latest",
+        { headers: { Accept: "application/vnd.github+json", "User-Agent": "pticha" }, cache: "no-store" });
+      return r.ok ? newerRelease(await r.json(), app.getVersion()) : null;
+    } catch { return null; }
+  });
   on("set-language", (_e, l) => {
     if (!isValidLanguage(l) || l === uiLang) return;
     uiLang = l;

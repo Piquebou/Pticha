@@ -137,7 +137,11 @@ describe("editing a message several times", () => {
   });
   it("editing a message with a mention keeps the mention (pill and m.mentions)", async () => {
     const bob = fx().users.bob;
-    // bob listed: the list is computed on input; while the members are still loading, the mention is typed again
+    // members loaded first (members panel): the suggestion list is then not redrawn while bob is being picked
+    await s.page.click("#tb-members");
+    await s.page.locator("#contextbar", { hasText: bob.name }).waitFor({ timeout: 30000 });
+    await s.page.click("#cb-close");
+    // bob listed: the list is computed on input; if it is not there yet, the mention is typed again
     const option = s.page.locator("#popover:not(.hidden) >> text=" + bob.name).first();
     for (let attempt = 0; attempt < 15; attempt++) {
       await s.page.fill(composer, "");

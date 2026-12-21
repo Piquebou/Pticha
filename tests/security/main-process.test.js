@@ -158,3 +158,25 @@ describe("main-process texts", () => {
     expect(u.mainText("es", "unread", 2)).toBe("2 sin leer");
   });
 });
+
+describe("new version notice", () => {
+  it("compares versions number by number", () => {
+    expect(u.isNewerVersion("1.2.0", "1.1.9")).toBe(true);
+    expect(u.isNewerVersion("1.10.0", "1.9.0")).toBe(true);
+    expect(u.isNewerVersion("v2.0.0", "1.99.99")).toBe(true);
+    expect(u.isNewerVersion("1.1.4", "1.1.4")).toBe(false);
+    expect(u.isNewerVersion("1.1.3", "1.1.4")).toBe(false);
+    expect(u.isNewerVersion("1.2.0-beta.1", "1.1.0")).toBe(false);      // pre-releases ignored
+    expect(u.isNewerVersion("garbage", "1.0.0")).toBe(false);
+  });
+  it("only a newer published release of the project is offered, as a link to its release page", () => {
+    expect(u.newerRelease({ tag_name: "v1.2.0", html_url: "https://evil.example/x" }, "1.1.4"))
+      .toEqual({ version: "1.2.0", url: "https://github.com/Piquebou/Pticha/releases/tag/v1.2.0" });   // the address is never taken from the answer
+    expect(u.newerRelease({ tag_name: "v1.1.4" }, "1.1.4")).toBeNull();
+    expect(u.newerRelease({ tag_name: "v1.3.0", draft: true }, "1.1.4")).toBeNull();
+    expect(u.newerRelease({ tag_name: "v1.3.0", prerelease: true }, "1.1.4")).toBeNull();
+    expect(u.newerRelease({ tag_name: "v1.3.0\"><script>" }, "1.1.4")).toBeNull();
+    expect(u.newerRelease(null, "1.1.4")).toBeNull();
+    expect(u.newerRelease("x", "1.1.4")).toBeNull();
+  });
+});

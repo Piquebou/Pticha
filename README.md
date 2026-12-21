@@ -45,6 +45,8 @@ The screenshots are made in the real application with fictional data (`node scri
 ## Features
 
 ### Conversations
+- **Spaces**: bar of spaces on the left of the list; a space shows its rooms and those of its sub-spaces, with an
+  unread badge per space; browse a space to join its rooms; order chosen by dragging (`Ctrl+Alt+↑/↓` to change space)
 - Public and private rooms, direct messages (one-to-one or group), invitations, room and user directory
 - Navigation bar with quick search (`Ctrl+K` / `⌘+K`), back / forward history
 - Conversation list in extended (last message preview), medium or condensed view; sorted by activity or
@@ -101,6 +103,8 @@ The screenshots are made in the real application with fictional data (`node scri
 - **Instant start-up**: the conversation list shows at once (encrypted index of the last rendering),
   then updates in one go once the accounts are reconnected
 - **Version number** visible at the bottom of the conversation list and in *About*
+- **New version notice** at the bottom of the conversation list, with a link to the release page (nothing is
+  downloaded or installed by itself; can be turned off in *Preferences*)
 
 ### Appearance
 - **Light** (default), **dark** or **automatic** theme (follows the system setting)
