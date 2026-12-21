@@ -106,5 +106,32 @@
     "copyLink": "Copia indirizzo del link",
     "copyImage": "Copia immagine",
     "addToDictionary": "Aggiungi al dizionario"
+  },
+  "pt": {
+    "open": "Abrir o pticha",
+    "quit": "Sair",
+    "unread": {
+      "one": "{0} não lida",
+      "other": "{0} não lidas"
+    },
+    "activeTitle": "O pticha continua em execução",
+    "activeTray": "O pticha continua recebendo suas mensagens na área de notificação. Clique com o botão direito no ícone → Sair para fechá-lo.",
+    "activeNoTray": "O pticha continua recebendo suas mensagens em segundo plano. Abra o pticha novamente para mostrar a janela.",
+    "authOk": "Login concluído",
+    "authFail": "Login interrompido",
+    "authBack": "Você pode fechar esta aba e voltar ao pticha.",
+    "view": "Exibir",
+    "about": "Sobre o pticha",
+    "hide": "Ocultar o pticha",
+    "quitApp": "Sair do pticha",
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "cut": "Recortar",
+    "copy": "Copiar",
+    "paste": "Colar",
+    "selectAll": "Selecionar tudo",
+    "copyLink": "Copiar endereço do link",
+    "copyImage": "Copiar imagem",
+    "addToDictionary": "Adicionar ao dicionário"
   }
 }

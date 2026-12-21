@@ -7,7 +7,7 @@ import { SAS_EMOJIS } from "../../src/sas.js";
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
-const LOCALES = Object.fromEntries(["fr", "es", "de", "it"].map((l) => [l, JSON.parse(readFileSync(join(ROOT, `locales/${l}.json`), "utf8"))]));
+const LOCALES = Object.fromEntries(["fr", "es", "de", "it", "pt"].map((l) => [l, JSON.parse(readFileSync(join(ROOT, `locales/${l}.json`), "utf8"))]));
 const unescape = (s) => JSON.parse(`"${s}"`);
 const STR = '"((?:[^"\\\\]|\\\\.)*)"';
 
@@ -33,7 +33,7 @@ const placeholders = (s) => new Set([...String(s).matchAll(/\{(\d+)\}/g)].map((m
 
 afterEach(() => _setLanguage("en"));
 
-describe("translations (French, Spanish, German, Italian)", () => {
+describe("translations (French, Spanish, German, Italian, Portuguese)", () => {
   const { keys, plurals } = sourceKeys();
   for (const [lang, dict] of Object.entries(LOCALES)) {
     it(`${lang}: every interface text of the code and of the page is translated`, () => {
@@ -56,7 +56,7 @@ describe("translations (French, Spanish, German, Italian)", () => {
   }
   it("every language has the same keys", () => {
     expect(Object.keys(LOCALES.es).sort()).toEqual(Object.keys(LOCALES.fr).sort());
-    for (const l of ["de", "it"]) expect(Object.keys(LOCALES[l]).sort()).toEqual(Object.keys(LOCALES.fr).sort());
+    for (const l of ["de", "it", "pt"]) expect(Object.keys(LOCALES[l]).sort()).toEqual(Object.keys(LOCALES.fr).sort());
   });
 });
 
@@ -100,13 +100,14 @@ describe("language choice", () => {
     expect(resolveLanguage("auto", "en-US")).toBe("en");
     expect(resolveLanguage("auto", "de-AT")).toBe("de");
     expect(resolveLanguage("auto", "it-CH")).toBe("it");
+    expect(resolveLanguage("auto", "pt-PT")).toBe("pt");
     expect(resolveLanguage("auto", "nl-NL")).toBe("en");
     expect(resolveLanguage("fr", "en-US")).toBe("fr");
     expect(resolveLanguage("en", "fr-FR")).toBe("en");
     expect(resolveLanguage("xx", "es-ES")).toBe("es");
   });
   it("each language is offered under its own name", () => {
-    expect(LANGUAGES.map(([k]) => k)).toEqual(["auto", "en", "fr", "es", "de", "it"]);
+    expect(LANGUAGES.map(([k]) => k)).toEqual(["auto", "en", "fr", "es", "de", "it", "pt"]);
     expect(LANGUAGES.find(([k]) => k === "de")[1]).toBe("Deutsch");
     expect(LANGUAGES.find(([k]) => k === "es")[1]).toBe("Español");
   });

@@ -69,7 +69,7 @@ const MAIN_TEXTS = {
     copyImage: "Copy image", addToDictionary: "Add to dictionary" },
   ...require("./locales/main.json"),
 };
-const isValidLanguage = (l) => l === "en" || l === "fr" || l === "es" || l === "de" || l === "it";
+const isValidLanguage = (l) => l === "en" || l === "fr" || l === "es" || l === "de" || l === "it" || l === "pt";
 
 const APP_NAME = "pticha";
 /**
@@ -95,7 +95,7 @@ function contextMenuItems(p = {}) {
 }
 const mainText = (lang, key, ...a) => {
   const v = MAIN_TEXTS[isValidLanguage(lang) ? lang : "en"][key] ?? MAIN_TEXTS.en[key];
-  const text = typeof v === "object" ? (Math.abs(a[0]) === 1 || (lang === "fr" && Math.abs(a[0]) < 2) ? v.one : v.other) : v;
+  const text = typeof v === "object" ? (Math.abs(a[0]) === 1 || ((lang === "fr" || lang === "pt") && Math.abs(a[0]) < 2) ? v.one : v.other) : v;
   return String(text).replace(/\{(\d+)\}/g, (m, i) => a[+i] ?? "");
 };
 

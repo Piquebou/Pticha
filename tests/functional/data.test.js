@@ -20,7 +20,7 @@ describe("verification emojis (SAS)", () => {
   it("the 64 emojis of the Matrix specification, without variation selector, each named in every translation", () => {
     expect(SAS_EMOJIS).toHaveLength(64);
     expect(new Set(SAS_EMOJIS).size).toBe(64);
-    for (const lang of ["fr", "es", "de", "it"]) {
+    for (const lang of ["fr", "es", "de", "it", "pt"]) {
       const dict = JSON.parse(read(`locales/${lang}.json`));
       const names = SAS_EMOJIS.map((e) => dict["sas:" + e]);
       for (const n of names) expect(typeof n === "string" && n.trim() !== "").toBe(true);

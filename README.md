@@ -27,7 +27,7 @@ It is designed for everyday professional use: team rooms, direct messages, threa
 end-to-end encryption and single sign-on (SSO / OIDC) with the company directory (Keycloak, Authentik,
 Microsoft Entra ID…). It works with any compatible Matrix server (Synapse, Conduit, Dendrite…).
 
-The interface is available in **English**, **French**, **Spanish**, **German** and **Italian**.
+The interface is available in **English**, **French**, **Spanish**, **German**, **Italian** and **Portuguese**.
 
 **Website: [piquebou.github.io/Pticha](https://piquebou.github.io/Pticha/)** — downloads, getting started, deployment in a company.
 
@@ -99,7 +99,7 @@ The screenshots are made in the real application with fictional data (`node scri
 - **Welcome guide** on first sign-in (landmarks, essentials, recovery key, notifications)
 
 ### Accessibility and languages
-- **Interface in English, French, Spanish, German or Italian** (automatic from the system language, or chosen in Preferences)
+- **Interface in English, French, Spanish, German, Italian or Portuguese** (automatic from the system language, or chosen in Preferences)
 - Interface size (80 to 150 %, Ctrl+= / Ctrl+- / Ctrl+0), message density, **high contrast**, reduced
   motion; works with screen readers (NVDA, VoiceOver) and entirely with the keyboard;
   automatic WCAG 2.1 AA audit (axe-core) on every commit

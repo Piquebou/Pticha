@@ -5,10 +5,11 @@ import FR from "../locales/fr.json";
 import ES from "../locales/es.json";
 import DE from "../locales/de.json";
 import IT from "../locales/it.json";
+import PT from "../locales/pt.json";
 import NAMES from "../locales/languages.json";
 
-const DICTS = { fr: FR, es: ES, de: DE, it: IT };
-const SUPPORTED = ["en", "fr", "es", "de", "it"];
+const DICTS = { fr: FR, es: ES, de: DE, it: IT, pt: PT };
+const SUPPORTED = ["en", "fr", "es", "de", "it", "pt"];
 /** Language choices: "auto" plus each language under its own name (endonym). */
 export const LANGUAGES = [["auto", "Automatic (system language)"], ...SUPPORTED.map((l) => [l, NAMES[l]])];
 
@@ -37,7 +38,7 @@ export function setLanguagePref(pref) {
 export function _setLanguage(l) { lang = l; }
 
 /** Date and time formatting for the current language. */
-export const locale = () => ({ fr: "fr-FR", es: "es-ES", de: "de-DE", it: "it-IT" })[lang] || "en-GB";
+export const locale = () => ({ fr: "fr-FR", es: "es-ES", de: "de-DE", it: "it-IT", pt: "pt-BR" })[lang] || "en-GB";
 
 const fill = (s, args) => (args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (args[+i] ?? "")) : s);
 
@@ -60,6 +61,6 @@ export function tOr(key, fallback) {
 export function tp(n, one, other, ...rest) {
   const tr = DICTS[lang]?.[other];
   const forms = tr && typeof tr === "object" ? tr : { one, other };
-  const singular = lang === "fr" ? Math.abs(n) < 2 : Math.abs(n) === 1;     // French: 0 and 1 are singular
+  const singular = lang === "fr" || lang === "pt" ? Math.abs(n) < 2 : Math.abs(n) === 1;     // French, Brazilian Portuguese: 0 and 1 are singular
   return fill(singular ? forms.one : forms.other, [n, ...rest]);
 }
