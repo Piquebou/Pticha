@@ -1073,5 +1073,14 @@
   "Room left": "Salon quitté",
   "Saved messages": "Messages enregistrés",
   "Save for later": "Lire plus tard",
-  "This message is no longer available.": "Ce message n'est plus disponible."
+  "This message is no longer available.": "Ce message n'est plus disponible.",
+  "Microphone unavailable: {0}": "Micro indisponible : {0}",
+  "Pause": "Pause",
+  "Playback speed": "Vitesse de lecture",
+  "Play the voice message": "Écouter le message vocal",
+  "Position in the voice message": "Position dans le message vocal",
+  "Record a voice message": "Enregistrer un message vocal",
+  "Recording…": "Enregistrement…",
+  "Stop": "Arrêter",
+  "Voice messages are not available here.": "Les messages vocaux ne sont pas disponibles ici."
 }

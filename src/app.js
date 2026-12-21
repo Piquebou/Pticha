@@ -21,6 +21,7 @@ import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordF
 import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
+import { MAX_VOICE_MS, pickRecorderMime, voiceFileName, waveform, readWaveform, isVoiceMessage, audioDuration, formatDuration, voiceContent } from "./voice.js";
 import { setMediaClients, mediaUrl, cachedMediaUrl, encryptAttachment, imageSize, makeThumbnail } from "./media.js";
 import { AdminApi } from "./admin.js";
 import { MasAdminApi } from "./masadmin.js";
@@ -2093,6 +2094,49 @@ function mentionsOf(content) {
   }
   return out;
 }
+/** Voice message: play / pause, waveform (click to move), time and speed. The sound is loaded on first play. */
+function voicePlayer(c, mxc, mime) {
+  const total = audioDuration(c);
+  const audio = new Audio();
+  const bars = readWaveform(c, 60).map((v) => el("span", { style: { height: Math.max(8, Math.round((v / 1024) * 100)) + "%" } }));
+  const wave = el("div", { class: "vp-wave", role: "slider", tabindex: "0", "aria-label": T("Position in the voice message"), "aria-valuemin": "0",
+    "aria-valuemax": String(Math.round(total / 1000)), "aria-valuenow": "0" }, bars);
+  const time = el("span", { class: "vp-time" }, formatDuration(total));
+  const play = el("button", { class: "vp-play", title: T("Play the voice message"), "aria-label": T("Play the voice message"), html: icon("play", 18) });
+  const speeds = [1, 1.5, 2];
+  const speed = el("button", { class: "vp-speed", title: T("Playback speed"), "aria-label": T("Playback speed") }, "1×");
+  let loaded = null;
+  const load = () => (loaded ||= mediaUrl(mxc, 0, c.file, mime).then((u) => { if (!u) throw new Error(T("Download failed")); audio.src = u; }));
+  const paint = () => {
+    const d = audio.duration && Number.isFinite(audio.duration) ? audio.duration * 1000 : total;
+    const pos = audio.currentTime * 1000;
+    const k = d ? Math.round((pos / d) * bars.length) : 0;
+    bars.forEach((b, i) => b.classList.toggle("on", i < k));
+    time.textContent = formatDuration(audio.paused && !pos ? d : pos);
+    wave.setAttribute("aria-valuenow", String(Math.round(pos / 1000)));
+  };
+  const setPlaying = (on) => { play.innerHTML = icon(on ? "pause" : "play", 18); const l = on ? T("Pause") : T("Play the voice message"); play.title = l; play.setAttribute("aria-label", l); };
+  play.addEventListener("click", async () => {
+    try { await load(); } catch (e) { return toast(e.message, true); }
+    if (audio.paused) audio.play().catch((e) => toast(e.message, true)); else audio.pause();
+  });
+  speed.addEventListener("click", () => { const s = speeds[(speeds.indexOf(audio.playbackRate) + 1) % speeds.length]; audio.playbackRate = s; speed.textContent = s + "×"; });
+  const seek = async (ratio) => {
+    try { await load(); } catch { return; }
+    const d = Number.isFinite(audio.duration) ? audio.duration : total / 1000;
+    if (d) { audio.currentTime = Math.max(0, Math.min(d, ratio * d)); paint(); }
+  };
+  wave.addEventListener("click", (e) => { const r = wave.getBoundingClientRect(); seek((e.clientX - r.left) / r.width); });
+  wave.addEventListener("keydown", (e) => {
+    const d = (Number.isFinite(audio.duration) ? audio.duration : total / 1000) || 1;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); seek((audio.currentTime + (e.key === "ArrowRight" ? 5 : -5)) / d); }
+  });
+  audio.addEventListener("play", () => setPlaying(true));
+  audio.addEventListener("pause", () => setPlaying(false));
+  audio.addEventListener("ended", () => { setPlaying(false); audio.currentTime = 0; paint(); });
+  audio.addEventListener("timeupdate", paint);
+  return el("div", { class: "voice-player" }, play, wave, time, speed);
+}
 function attachmentEl(ev) {
   const c = ev.getContent();
   const mxc = c.url || c.file?.url;
@@ -2122,6 +2166,8 @@ function attachmentEl(ev) {
     const v = el("video", { controls: true, preload: "metadata" });
     mediaUrl(mxc, 0, c.file, mime).then((u) => { if (u) v.src = u; });
     box.append(el("div", { class: "att-title" }, c.body || ""), v);
+  } else if (t === "m.audio" && isVoiceMessage(c)) {
+    box.append(voicePlayer(c, mxc, mime));
   } else if (t === "m.audio") {
     const a = el("audio", { controls: true });
     mediaUrl(mxc, 0, c.file, mime).then((u) => { if (u) a.src = u; });
@@ -2687,6 +2733,7 @@ class Composer {
       el("span", { class: "sep" }),
       fmt("gif", "GIF", (e) => openGifPicker(e.currentTarget, this.roomId, this.threadId)),
       fmt("poll", T("Poll"), () => pollModal(this.roomId, this.threadId)),
+      fmt("mic", T("Record a voice message"), () => this.recordVoice()),
       fmt("clip", T("Attach a file"), () => this.fileInput.click()),
       el("span", { class: "grow" }),
       this.threadId ? null : this.schedBtn,
@@ -3004,7 +3051,73 @@ class Composer {
       toast(e.data?.error || e.message, true);
     }
   }
-  destroy() { this.saveDraft(); clearTimeout(this.typingTimer); }
+  destroy() { this.saveDraft(); clearTimeout(this.typingTimer); this.voice?.cancel(); }
+
+  /** Voice message: recording bar above the text field (Stop → listen, then Send or Delete). */
+  async recordVoice() {
+    if (this.voice) return;
+    if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) return toast(T("Voice messages are not available here."), true);
+    await window.desktop?.armMicrophone?.();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { return toast(T("Microphone unavailable: {0}", e.message || e.name), true); }
+    const mime = pickRecorderMime((m) => MediaRecorder.isTypeSupported(m));
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = [], started = Date.now();
+    rec.addEventListener("dataavailable", (e) => { if (e.data.size) chunks.push(e.data); });
+    const stopped = new Promise((r) => rec.addEventListener("stop", r, { once: true }));
+    const release = () => stream.getTracks().forEach((t) => t.stop());
+    const bar = el("div", { class: "voice-bar", role: "group", "aria-label": T("Voice message") });
+    const time = el("span", { class: "vb-time", "aria-live": "off" }, "0:00");
+    const done = () => { clearInterval(timer); bar.remove(); this.voice = null; this.ta.disabled = false; this.focus(); };
+    const timer = setInterval(() => {
+      const ms = Date.now() - started;
+      time.textContent = formatDuration(ms);
+      if (ms >= MAX_VOICE_MS && rec.state === "recording") stop();
+    }, 250);
+    const stop = async () => {
+      if (rec.state === "recording") rec.stop();
+      await stopped;
+      clearInterval(timer);
+      release();
+      const blob = new Blob(chunks, { type: (rec.mimeType || mime || "audio/webm").split(";")[0] });
+      const url = URL.createObjectURL(blob);
+      const player = el("audio", { controls: true, src: url });
+      const sendBtn = el("button", { class: "btn small primary", onclick: async () => {
+        sendBtn.disabled = true;
+        try { await this.sendVoice(blob); URL.revokeObjectURL(url); done(); }
+        catch (e) { sendBtn.disabled = false; toast(T("Failed to send {0}: {1}", T("Voice message"), e.data?.error || e.message), true); }
+      } }, T("Send"));
+      bar.replaceChildren(player, el("span", { class: "grow" }),
+        el("button", { class: "btn small secondary", onclick: () => { URL.revokeObjectURL(url); done(); } }, T("Delete")), sendBtn);
+      sendBtn.focus();
+    };
+    const cancel = () => { if (rec.state === "recording") rec.stop(); release(); done(); };
+    const stopBtn = el("button", { class: "btn small primary", onclick: stop }, T("Stop"));
+    bar.append(el("span", { class: "vb-dot", "aria-hidden": "true" }), el("span", {}, T("Recording…")), time, el("span", { class: "grow" }),
+      el("button", { class: "btn small secondary", onclick: cancel }, T("Cancel")), stopBtn);
+    this.voice = { cancel };
+    this.ta.disabled = true;
+    this.box.insertBefore(bar, this.ta);
+    rec.start(1000);
+    stopBtn.focus();
+  }
+
+  /** Sends a recording: duration and waveform read from the sound, file encrypted in an encrypted room. */
+  async sendVoice(blob) {
+    let duration = 0, wave = new Array(100).fill(0);
+    try {
+      const ctx = new AudioContext();
+      const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+      duration = Math.round(audio.duration * 1000);
+      wave = waveform(audio.getChannelData(0));
+      ctx.close();
+    } catch {}
+    const encrypted = await isRoomEncrypted(this.roomId);
+    const name = voiceFileName(blob.type, T("Voice message"));
+    const upload = await uploadOne(blob, name, blob.type, encrypted);
+    await roomClient(this.room).sendMessage(this.roomId, this.threadId || null, voiceContent({ upload, mime: blob.type, size: blob.size, duration, wave, body: name }));
+  }
 }
 
 // ======================================================================

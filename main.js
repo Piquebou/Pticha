@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const path = require("path");
 const http = require("http");
 const { pathToFileURL } = require("url");
-const { newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
+const { isAudioOnlyRequest, newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
 
 // Privileged "app://" scheme: allows fetch() of the encryption WASM and persistent IndexedDB
 protocol.registerSchemesAsPrivileged([
@@ -16,6 +16,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const isMac = process.platform === "darwin";
 let win;
 let quitting = false;
+let micArmedUntil = 0;          // voice message: the next microphone request is allowed until this time
 let tray = null;
 
 // Menu: essential on macOS (Cmd+C/V/X/A/Q go through the Edit menu)
@@ -211,8 +212,16 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
 
-  // Permissions: only what pticha needs (notifications, clipboard, video full screen)
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(isAllowedPermission(permission)));
+  // Permissions: only what pticha needs (notifications, clipboard, video full screen); the microphone only for
+  // a voice message recording the user has just started (see "mic-arm"), never the camera or the screen
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
+    if (permission === "media") {
+      const ok = isAudioOnlyRequest(permission, details) && !!win && wc === win.webContents && Date.now() < micArmedUntil;
+      micArmedUntil = 0;                                        // one request per recording
+      return cb(ok);
+    }
+    cb(isAllowedPermission(permission));
+  });
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => isAllowedPermission(permission));
 
   // Internal messages are only accepted when they come from the pticha window
@@ -319,6 +328,8 @@ app.whenReady().then(() => {
     if (!popup.isVisible()) popup.showInactive();                 // never steals the focus
   });
   handle("app-version", () => app.getVersion());
+  // Voice message: the window asks for the microphone right after the user starts a recording
+  handle("mic-arm", () => { micArmedUntil = Date.now() + 10000; return true; });
   // New version: the latest release number is read on GitHub (nothing is downloaded or installed);
   // the window shows a notice with a link to the release page.
   handle("check-update", async () => {

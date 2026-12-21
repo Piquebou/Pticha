@@ -28,7 +28,10 @@ describe("Electron window", () => {
     expect(main).toMatch(/"will-attach-webview",\s*\(e\)\s*=>\s*e\.preventDefault\(\)/);
   });
   it("permissions filtered (request and check)", () => {
-    expect(main).toMatch(/setPermissionRequestHandler\([\s\S]{0,80}?isAllowedPermission\(permission\)/);
+    expect(main).toMatch(/setPermissionRequestHandler\([\s\S]{0,500}?isAllowedPermission\(permission\)/);
+    // microphone: sound only, from the main window, just after a recording was started, one request only
+    expect(main).toMatch(/const ok = isAudioOnlyRequest\(permission, details\) && !!win && wc === win\.webContents && Date\.now\(\) < micArmedUntil;\s*micArmedUntil = 0;/);
+    expect(main).toMatch(/handle\("mic-arm", \(\) => \{ micArmedUntil = Date\.now\(\) \+ 10000; return true; \}\)/);
     expect(main).toMatch(/setPermissionCheckHandler\([\s\S]{0,80}?isAllowedPermission\(permission\)/);
   });
   it("internal protocol checked by resolveAppPath", () => {
@@ -46,7 +49,7 @@ describe("Electron window", () => {
   it("the API exposed to the interface is limited to the expected list", () => {
     const exposed = preload.slice(preload.indexOf("exposeInMainWorld"));
     const keys = [...exposed.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
-    expect(keys).toEqual(["appVersion", "checkUpdate", "focus", "getAutostart", "localKey", "loopbackCancel", "loopbackStart", "loopbackWait", "notify", "onFlush", "onNotificationClick", "onNotificationRead", "onNotificationReply", "openExternal", "platform", "setAutostart", "setCloseToTray", "setLanguage", "setTheme", "setUnread", "setZoom"]);
+    expect(keys).toEqual(["appVersion", "armMicrophone", "checkUpdate", "focus", "getAutostart", "localKey", "loopbackCancel", "loopbackStart", "loopbackWait", "notify", "onFlush", "onNotificationClick", "onNotificationRead", "onNotificationReply", "openExternal", "platform", "setAutostart", "setCloseToTray", "setLanguage", "setTheme", "setUnread", "setZoom"]);
     // setZoom: bounded zoom factor (0.5 to 2), no other action possible
     expect(preload).toMatch(/setZoom: \(factor\) => \{ const f = Number\(factor\); if \(f >= 0\.5 && f <= 2\) webFrame\.setZoomFactor\(f\); \}/);
     // setCloseToTray: only a boolean is sent (also validated in the main process)

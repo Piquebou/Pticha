@@ -180,3 +180,14 @@ describe("new version notice", () => {
     expect(u.newerRelease("x", "1.1.4")).toBeNull();
   });
 });
+
+describe("microphone (voice messages)", () => {
+  it("only a request for sound alone is accepted", () => {
+    expect(u.isAudioOnlyRequest("media", { mediaTypes: ["audio"] })).toBe(true);
+    expect(u.isAudioOnlyRequest("media", { mediaTypes: ["audio", "video"] })).toBe(false);
+    expect(u.isAudioOnlyRequest("media", { mediaTypes: ["video"] })).toBe(false);
+    expect(u.isAudioOnlyRequest("media", { mediaTypes: [] })).toBe(false);
+    expect(u.isAudioOnlyRequest("media", {})).toBe(false);
+    expect(u.isAudioOnlyRequest("geolocation", { mediaTypes: ["audio"] })).toBe(false);
+  });
+});

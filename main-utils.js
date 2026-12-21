@@ -33,6 +33,9 @@ const isValidThemeMode = (m) => THEME_MODES.includes(m);
 /** Permissions granted to the interface; everything else (camera, microphone, geolocation…) is refused. */
 const ALLOWED_PERMISSIONS = new Set(["notifications", "clipboard-sanitized-write", "fullscreen"]);
 const isAllowedPermission = (p) => ALLOWED_PERMISSIONS.has(p);
+/** Microphone request for a voice message: sound only (never the camera or the screen). */
+const isAudioOnlyRequest = (permission, details) => permission === "media" && Array.isArray(details?.mediaTypes)
+  && details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === "audio");
 
 /** Unread count shown on the icon (bounded). */
 const clampBadge = (n) => Math.max(0, Math.min(99999, Math.floor(Number(n) || 0)));
@@ -142,4 +145,4 @@ function newerRelease(release, current) {
   return { version, url };
 }
 
-module.exports = { isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };
+module.exports = { isAudioOnlyRequest, isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };

@@ -72,6 +72,8 @@ The screenshots are made in the real application with fictional data (`node scri
   commands `/me` `/shrug` `/join` `/leave` `/topic` `/invite` `/kick` `/msg` `/nick` `/status`
 - **Threads**, quotes (replies), reactions, editing (`↑`), deletion, forwarding, pinning
 - **Read receipts** (✓ sent, ✓✓ read), "Read by", "Unread messages" separator
+- **Voice messages** (microphone button): listen before sending, player with waveform and speed; same format as
+  Element
 - Images (original proportions and transparency kept), videos, audio, files; drag and drop and paste;
   **animated GIFs** and **shared GIF packs** hosted on your Matrix server (no third-party service);
   link previews (unencrypted rooms)
