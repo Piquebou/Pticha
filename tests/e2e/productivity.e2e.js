@@ -19,7 +19,7 @@ describe("search and shortcuts (alice)", () => {
     await s.page.fill("input[type=search]", "CAFE");
     await expect.poll(() => s.page.locator(".search-hit mark").first().textContent(), { timeout: 15000 }).toBe("caf\u00e9");
     await s.page.locator(".search-hit").first().click();
-    await expect.poll(() => s.page.locator("#timeline .msg.highlight").count(), { timeout: 15000 }).toBeGreaterThan(0);
+    await expect.poll(() => s.page.locator("#timeline .msg.found").count(), { timeout: 15000 }).toBeGreaterThan(0);
   });
 
   it("Ctrl+Shift+F: search in every room, with the room name", async () => {
@@ -71,6 +71,50 @@ describe("search and shortcuts (alice)", () => {
     await s.page.fill(composer, "");
   });
 
+  it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
+});
+
+describe("search: going to the message found (alice)", () => {
+  let s;
+  const word = () => "needle" + fx().run.slice(-5);
+  beforeAll(async () => {
+    // the message searched, then enough messages after it to be far above the bottom of the room
+    await sendAs(fx().users.bob, fx().rooms.dm, { msgtype: "m.text", body: `the ${word()} is here` });
+    for (let i = 0; i < 40; i++) await sendAs(fx().users.bob, fx().rooms.dm, { msgtype: "m.text", body: `filler ${i}` });
+    s = await launch();
+    await login(s.page, fx().users.alice);
+    await roomItem(s.page, `team-${fx().run}`).click();
+    await s.page.waitForSelector("#composer-area textarea");
+  });
+  afterAll(async () => { await s?.close(); s?.cleanup(); });
+  const target = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: word() }) });
+  const inView = () => target().evaluate((n) => { const r = n.getBoundingClientRect(), t = document.querySelector("#timeline").getBoundingClientRect(); return r.top >= t.top && r.bottom <= t.bottom; });
+
+  it("the search field has the focus as soon as the search opens", async () => {
+    await s.page.keyboard.press(`${MOD}+Shift+F`);
+    await s.page.waitForSelector("#contextbar input[type=search]");
+    expect(await s.page.evaluate(() => document.activeElement?.matches("#contextbar input[type=search]"))).toBe(true);
+  });
+  it("a result of another room: the room opens on the message, highlighted and focused; the search stays open", async () => {
+    await s.page.keyboard.type(word());
+    const hit = s.page.locator("#contextbar .search-hit", { hasText: word() });
+    await hit.click({ timeout: 20000 });
+    await expect.poll(() => target().getAttribute("class").catch(() => ""), { timeout: 20000 }).toContain("found");
+    expect(await inView()).toBe(true);
+    expect(await target().evaluate((n) => document.activeElement === n)).toBe(true);
+    expect(await s.page.inputValue("#contextbar input[type=search]")).toBe(word());       // query and results kept
+  });
+  it("the view stays on the message when the room is redrawn (new message, receipts)", async () => {
+    await sendAs(fx().users.bob, fx().rooms.dm, { msgtype: "m.text", body: "a new message arrives" });
+    await s.page.locator("#timeline .m-body", { hasText: "a new message arrives" }).waitFor({ timeout: 20000 });
+    await s.page.waitForTimeout(800);
+    expect(await inView()).toBe(true);
+    expect(await target().getAttribute("class")).toContain("found");
+  });
+  it("\"Jump to new messages\" ends the highlight", async () => {
+    await s.page.click("#jump-bottom");
+    await expect.poll(() => target().getAttribute("class")).not.toContain("found");
+  });
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });
 

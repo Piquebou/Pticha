@@ -189,8 +189,12 @@ svg.i{display:block;flex-shrink:0}
 .msg.seq{padding-top:2px;padding-bottom:2px}
 .msg.mention{background:var(--mention-bg)}
 .msg.mention:hover{background:var(--mention-hover)}
-.msg.highlight{animation:hl 2.2s}
-@keyframes hl{0%,40%{background:var(--primary-lighter)}100%{background:transparent}}
+/* message reached from a search, a mention, a pin…: highlighted until the next jump or room change */
+.msg.found,.msg.found:hover{background:var(--primary-lighter);box-shadow:inset 4px 0 0 var(--primary);animation:found-in .9s}
+.msg.found:focus{outline:none}
+.msg.found:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+@keyframes found-in{0%{background:color-mix(in srgb,var(--primary) 40%,transparent)}100%{background:var(--primary-lighter)}}
+:root[data-motion="reduce"] .msg.found{animation:none}
 .msg .m-left{width:36px;flex-shrink:0;display:flex;justify-content:center}
 .msg.seq .m-left .m-time-side{visibility:hidden;font-size:11px;color:var(--text-faint);line-height:20px}
 .msg.seq:hover .m-left .m-time-side{visibility:visible}

@@ -32,7 +32,7 @@ describe("saved messages", () => {
     expect(await axeViolations(s.page)).toEqual([]);
     await row.click();
     await expect.poll(() => s.page.textContent("#rh-name")).toContain(`club-${fx().run}`);
-    await expect.poll(() => msg().getAttribute("class")).toContain("highlight");
+    await expect.poll(() => msg().getAttribute("class")).toContain("found");
   });
   it("removing it from the list empties the profile", async () => {
     await s.page.click("#nb-me");

@@ -1937,7 +1937,7 @@ async function setPresence(p, save = true) {
 // ======================================================================
 let firstUnreadId = null;
 /** Opens a room; accId gives the account (room shared by several accounts). */
-async function openRoom(roomId, push = true, accId = null) {
+async function openRoom(roomId, push = true, accId = null, { keepSearch = false } = {}) {
   const has = (a) => ["join", "invite"].includes(a?.client?.getRoom(roomId)?.getMyMembership());
   const acc = accounts.find((a) => a.rec.id === accId && has(a)) || (has(activeAcc) && !accId ? activeAcc : null) || dedupeOwner(roomId) || accounts.find(has);
   if (!acc) return;
@@ -1949,7 +1949,8 @@ async function openRoom(roomId, push = true, accId = null) {
   const pref = JSON.parse(localStorage.getItem("pticha.roomAccount") || "{}");
   if (pref[roomId] !== acc.rec.id) { pref[roomId] = acc.rec.id; localStorage.setItem("pticha.roomAccount", JSON.stringify(pref)); }
   const changed = currentRoomId !== roomId || accChanged;
-  if (changed) { saveDrafts(); nodeCache.clear(); decoCache.clear(); closeContext(); }
+  // a jump from the search keeps its panel open (results and query) in the room reached
+  if (changed) { saveDrafts(); nodeCache.clear(); decoCache.clear(); clearFound(); if (!(keepSearch && ctxView?.kind === "search")) closeContext(); }
   currentRoomId = roomId;
   if (push) pushHistory(roomId);
   $("#nb-home").classList.remove("active");
@@ -2573,6 +2574,8 @@ function renderTimelineImpl(forceBottom = false) {
   reconcile(tl, nodes);
   if (atBottom) tl.scrollTop = tl.scrollHeight;
   else tl.scrollTop = tl.scrollHeight - fromBottom;
+  markFound(tl);
+  if (found.id && Date.now() < found.until) tl.querySelector(`.msg[data-id="${CSS.escape(found.id)}"]`)?.scrollIntoView({ block: "center" });
   $("#jump-bottom").classList.toggle("hidden", isAtBottom(tl));
 }
 
@@ -2588,11 +2591,29 @@ function bindTimelineClicks(container) {
 bindTimelineClicks($("#timeline"));
 bindTimelineClicks($("#cb-body"));
 
-function scrollToEvent(id) {
-  const n = $(`.msg[data-id="${CSS.escape(id)}"]`);
+// Message reached from a search, a mention, a pin…: highlighted until the next jump or room change, and kept in
+// view for a few seconds while the timeline is redrawn (receipts, older messages loading), which otherwise brought
+// the view back to the bottom
+let found = { id: null, until: 0, focus: false };
+function markFound(container = document) {
+  for (const n of container.querySelectorAll(".msg.found")) if (n.dataset.id !== found.id) n.classList.remove("found");
+  if (!found.id) return;
+  for (const n of container.querySelectorAll(`.msg[data-id="${CSS.escape(found.id)}"]`)) {
+    n.classList.add("found");
+    // a redraw replaced the focused message: the focus comes back to it (never taken from a field the user is in)
+    if (found.focus && (!document.activeElement || document.activeElement === document.body)) { n.tabIndex = -1; n.focus({ preventScroll: true }); }
+  }
+}
+function clearFound() { found = { id: null, until: 0, focus: false }; markFound(); }
+/** Scrolls to a message of the timeline (or of the open thread), highlights it; focus: the message takes the keyboard focus. */
+function scrollToEvent(id, { focus = false, inThread = false } = {}) {
+  const sel = `.msg[data-id="${CSS.escape(id)}"]`;
+  const n = inThread ? $("#cb-body " + sel) : $("#timeline " + sel) || $("#cb-body " + sel);
   if (!n) return toast(T("This message is not loaded in the view."));
-  n.scrollIntoView({ block: "center", behavior: "smooth" });
-  n.classList.remove("highlight"); void n.offsetWidth; n.classList.add("highlight");
+  found = { id, until: Date.now() + 5000, focus };
+  markFound();
+  n.scrollIntoView({ block: "center" });                   // instant: an animated scroll was interrupted by redraws
+  if (focus) { n.tabIndex = -1; n.focus({ preventScroll: true }); }
 }
 
 let loadingMore = false;
@@ -2609,7 +2630,7 @@ $("#timeline").addEventListener("scroll", () => {
   $("#jump-bottom").classList.toggle("hidden", isAtBottom(tl));
   if (isAtBottom(tl) && currentRoomId && document.hasFocus()) markRead(client.getRoom(currentRoomId));
 });
-$("#jump-bottom").addEventListener("click", () => { const tl = $("#timeline"); tl.scrollTop = tl.scrollHeight; });
+$("#jump-bottom").addEventListener("click", () => { clearFound(); const tl = $("#timeline"); tl.scrollTop = tl.scrollHeight; });
 window.addEventListener("focus", () => { if (currentRoomId && isAtBottom($("#timeline"))) markRead(client.getRoom(currentRoomId)); });
 
 // ---------- message actions ----------
@@ -2804,6 +2825,8 @@ const COMMANDS = [
 ];
 
 class Composer {
+  /** User of the account that owns the room (several accounts: not necessarily the active one). */
+  get me() { return roomClient(this.room).getUserId(); }
   constructor({ room, threadId = null, host }) {
     this.room = room;
     this.roomId = room.roomId;
@@ -2823,14 +2846,14 @@ class Composer {
     if (!this.threadId) { this.typingEl = el("div", { class: "typing" }); wrap.append(this.typingEl); }
     else wrap.append(el("div", { style: { height: "8px" } }));
     if (room.getMyMembership() === "invite") {
-      const inviter = room.getMember(me)?.events.member?.getSender();
+      const inviter = room.getMember(this.me)?.events.member?.getSender();
       wrap.append(el("div", { class: "join-bar" }, el("span", {}, T("{0} to join this conversation.", inviter ? (room.getMember(inviter)?.name || inviter) + T(" invited you") : T("You have been invited"))),
-        el("button", { class: "btn secondary", onclick: async () => { try { await client.leave(this.roomId); goHome(); } catch (e) { toast(e.message, true); } } }, T("Decline")),
-        el("button", { class: "btn primary", onclick: async (e) => { e.currentTarget.disabled = true; try { await client.joinRoom(this.roomId); } catch (err) { toast(err.data?.error || err.message, true); e.currentTarget.disabled = false; } } }, T("Join"))));
+        el("button", { class: "btn secondary", onclick: async () => { try { await roomClient(this.room).leave(this.roomId); goHome(); } catch (e) { toast(e.message, true); } } }, T("Decline")),
+        el("button", { class: "btn primary", onclick: async (e) => { e.currentTarget.disabled = true; try { await roomClient(this.room).joinRoom(this.roomId); } catch (err) { toast(err.data?.error || err.message, true); e.currentTarget.disabled = false; } } }, T("Join"))));
       this.host.replaceChildren(wrap);
       return;
     }
-    if (!room.currentState.maySendMessage(me)) {
+    if (!room.currentState.maySendMessage(this.me)) {
       wrap.append(el("div", { class: "join-bar" }, el("span", {}, T("This room is read-only."))));
       this.host.replaceChildren(wrap);
       return;
@@ -2895,7 +2918,7 @@ class Composer {
   }
   renderTyping() {
     if (!this.typingEl) return;
-    const names = this.room.getMembers().filter((m) => m.typing && m.userId !== me).map((m) => m.name);
+    const names = this.room.getMembers().filter((m) => m.typing && m.userId !== this.me).map((m) => m.name);
     this.typingEl.innerHTML = !names.length ? "" : names.length === 1 ? T("<b>{0}</b> is typing…", esc(names[0])) :
       names.length < 4 ? T("<b>{0}</b> are typing…", names.map(esc).join(", ")) : T("Several people are typing…");
   }
@@ -2970,9 +2993,9 @@ class Composer {
     this.hint.textContent = insideOpenFence(v.slice(0, this.ta.selectionStart)) ? T("Code block: Shift+Enter for a new line; Enter sends (the block is closed automatically)")
       : this.roomMentionDenied(v) ? T("You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone.") : "";
     if (this.threadId || !v) return;
-    if (!this.typingTimer) client.sendTyping(this.roomId, true, 6000).catch(() => {});
+    if (!this.typingTimer) roomClient(this.room).sendTyping(this.roomId, true, 6000).catch(() => {});
     clearTimeout(this.typingTimer);
-    this.typingTimer = setTimeout(() => { client.sendTyping(this.roomId, false, 0).catch(() => {}); this.typingTimer = null; }, 4000);
+    this.typingTimer = setTimeout(() => { roomClient(this.room).sendTyping(this.roomId, false, 0).catch(() => {}); this.typingTimer = null; }, 4000);
   }
   onKey(e) {
     const pop = $("#popover");
@@ -3031,7 +3054,7 @@ class Composer {
     const evs = [...(this.threadId ? (this.room.getThread(this.threadId)?.events || []) : this.room.getLiveTimeline().getEvents()),
       ...this.room.getPendingEvents().filter((ev) => (this.threadId ? ev.threadRootId === this.threadId : !ev.threadRootId))];
     // (an edit is itself an m.room.message event: it must be skipped, the original message is the one edited)
-    return evs.filter((ev) => ev.getSender() === me && ev.getType() === "m.room.message" && !ev.isRedacted()
+    return evs.filter((ev) => ev.getSender() === this.me && ev.getType() === "m.room.message" && !ev.isRedacted()
       && !ev.isRelation("m.replace") && ev.status !== "not_sent" && ["m.text", "m.emote"].includes(ev.getContent().msgtype));
   }
   autocomplete() {
@@ -3044,10 +3067,10 @@ class Composer {
     if ((m = before.match(/(^|\s)@([^\s@]*)$/))) {
       const q = m[2].toLowerCase();
       const special = [["all", T("Notify the whole room")], ["here", T("Notify members who are present")]].filter(([k]) => k.startsWith(q));
-      const members = this.room.getJoinedMembers().filter((mb) => mb.userId !== me && (mb.name.toLowerCase().includes(q) || mb.userId.toLowerCase().includes(q))).slice(0, 8);
+      const members = this.room.getJoinedMembers().filter((mb) => mb.userId !== this.me && (mb.name.toLowerCase().includes(q) || mb.userId.toLowerCase().includes(q))).slice(0, 8);
       items = members.map((mb) => [el("span", { style: { display: "flex", gap: "8px", alignItems: "center", minWidth: 0 } }, userAvatar(mb.userId, 20, this.room), el("b", {}, mb.name), el("small", { style: { color: "var(--text-muted)" } }, mb.userId)),
         () => { this.replaceToken(pos, m[2].length + 1, "@" + mb.name + " "); this.mentions.set("@" + mb.name, mb.userId); }]);
-      if (this.room.currentState.mayTriggerNotifOfType("room", me)) items.push(...special.map(([k, d]) => [el("span", {}, el("b", {}, "@" + k), " ", el("small", { style: { color: "var(--text-muted)" } }, d)), () => this.replaceToken(pos, m[2].length + 1, "@" + k + " ")]));
+      if (this.room.currentState.mayTriggerNotifOfType("room", this.me)) items.push(...special.map(([k, d]) => [el("span", {}, el("b", {}, "@" + k), " ", el("small", { style: { color: "var(--text-muted)" } }, d)), () => this.replaceToken(pos, m[2].length + 1, "@" + k + " ")]));
     } else if ((m = before.match(/(^|\s):([a-z0-9_+-]*)$/i))) {
       // Emoji list as soon as ":" is typed (recent then common), filtered while typing
       const q = m[2].toLowerCase();
@@ -3064,7 +3087,7 @@ class Composer {
       items = list.map(([em, kw]) => [el("span", { class: "ac-emoji" }, el("span", { class: "ac-em" }, em), el("small", {}, ":" + kw.split(" ")[0] + ":")), () => this.replaceToken(pos, m[2].length + 1, em + " ")]);
     } else if ((m = before.match(/(^|\s)#([^\s#]{1,})$/))) {
       const q = m[2].toLowerCase();
-      items = client.getVisibleRooms().filter((r) => r.getMyMembership() === "join" && !isDM(r) && r.getCanonicalAlias() && (roomName(r).toLowerCase().includes(q) || r.getCanonicalAlias().toLowerCase().includes(q))).slice(0, 8)
+      items = roomClient(this.room).getVisibleRooms().filter((r) => r.getMyMembership() === "join" && !isDM(r) && r.getCanonicalAlias() && (roomName(r).toLowerCase().includes(q) || r.getCanonicalAlias().toLowerCase().includes(q))).slice(0, 8)
         .map((r) => [el("span", { style: { display: "flex", gap: "8px", alignItems: "center" } }, roomAvatar(r, 20), el("b", {}, roomName(r)), el("small", { style: { color: "var(--text-muted)" } }, r.getCanonicalAlias())), () => this.replaceToken(pos, m[2].length + 1, r.getCanonicalAlias() + " ")]);
     } else if ((m = before.match(/^\/(\w*)$/))) {
       const q = m[1].toLowerCase();
@@ -3086,7 +3109,7 @@ class Composer {
   }
   /** The text mentions the whole room, but this user may not notify it (the server would ignore it silently). */
   roomMentionDenied(text) {
-    return prepareOutgoing(text, new Map()).roomMention && !this.room.currentState.mayTriggerNotifOfType("room", me);
+    return prepareOutgoing(text, new Map()).roomMention && !this.room.currentState.mayTriggerNotifOfType("room", this.me);
   }
   /** The message being edited: always the original message (an edit of an edit is not valid in Matrix). */
   editedOriginal() {
@@ -3105,21 +3128,21 @@ class Composer {
     this.autoGrow(); this.updateSend(); this.hint.textContent = "";
     delete drafts[this.key];
     clearTimeout(this.typingTimer); this.typingTimer = null;
-    if (!threadId) client.sendTyping(roomId, false, 0).catch(() => {});
+    if (!threadId) roomClient(this.room).sendTyping(roomId, false, 0).catch(() => {});
     if (text.startsWith("/") && !text.startsWith("//") && !this.edit) {
       const [cmd, ...rest] = text.slice(1).split(" ");
       const arg = rest.join(" ").trim();
-      const uid = (x) => normalizeUserId(x, client.getDomain());
+      const uid = (x) => normalizeUserId(x, roomClient(this.room).getDomain());
       try {
         switch (cmd) {
-          case "me": await client.sendMessage(roomId, threadId, { msgtype: "m.emote", body: arg }); return;
+          case "me": await roomClient(this.room).sendMessage(roomId, threadId, { msgtype: "m.emote", body: arg }); return;
           case "shrug": text = (arg + " ¯\\_(ツ)_/¯").trim(); break;
           case "join": return joinAndOpen(arg);
           case "leave": return leaveRoom(this.room);
-          case "topic": await client.setRoomTopic(roomId, arg); return;
-          case "nick": await client.setDisplayName(arg); return;
-          case "invite": await client.invite(roomId, uid(arg)); toast(T("Invitation sent"), "ok"); return;
-          case "kick": await client.kick(roomId, uid(arg)); return;
+          case "topic": await roomClient(this.room).setRoomTopic(roomId, arg); return;
+          case "nick": await roomClient(this.room).setDisplayName(arg); return;
+          case "invite": await roomClient(this.room).invite(roomId, uid(arg)); toast(T("Invitation sent"), "ok"); return;
+          case "kick": await roomClient(this.room).kick(roomId, uid(arg)); return;
           case "msg": return startDM([uid(arg)]);
           case "status": localStorage.setItem("pticha.statusMsg", arg.slice(0, 100)); localStorage.removeItem("pticha.statusUntil"); return setPresence(localStorage.getItem("pticha.presence") || "online");
           default: toast(T("Unknown command: /{0}", cmd), true); this.ta.value = text; this.autoGrow(); return;
@@ -3151,7 +3174,7 @@ class Composer {
         for (let i = 0; i < 150 && orig.getId()?.startsWith("~") && orig.status !== "not_sent"; i++) await new Promise((r) => setTimeout(r, 100));
         if (orig.getId()?.startsWith("~")) throw new Error(T("The original message could not be sent; it cannot be edited."));
         const newContent = { ...content };
-        await client.sendMessage(roomId, threadId, {
+        await roomClient(this.room).sendMessage(roomId, threadId, {
           ...content, body: "* " + content.body,
           ...(content.formatted_body ? { formatted_body: "* " + content.formatted_body } : {}),
           "m.new_content": newContent, "m.relates_to": { rel_type: "m.replace", event_id: orig.getId() },
@@ -3160,7 +3183,7 @@ class Composer {
       }
       if (this.reply) {
         content["m.relates_to"] = { "m.in_reply_to": { event_id: this.reply.getId() } };
-        if (this.reply.getSender() !== me) content["m.mentions"].user_ids = [...new Set([...(content["m.mentions"].user_ids || []), this.reply.getSender()])];
+        if (this.reply.getSender() !== this.me) content["m.mentions"].user_ids = [...new Set([...(content["m.mentions"].user_ids || []), this.reply.getSender()])];
         this.cancelReply();
       }
       if (scheduleAt) {
@@ -3168,7 +3191,7 @@ class Composer {
         toast(T("Message scheduled for {0}", whenLabel(scheduleAt)), "ok");
         return;
       }
-      await client.sendMessage(roomId, threadId, content);
+      await roomClient(this.room).sendMessage(roomId, threadId, content);
     } catch (e) {
       console.error(e);
       toast(e.data?.error || e.message, true);
@@ -3819,13 +3842,15 @@ function refreshThreadView(force = false) {
   const all = (root && !evs.some((e) => e.getId() === root.getId()) ? [root, ...evs] : evs).filter(isDisplayable);
   reconcile(tl, buildEventNodes(all, { room, thread, inThread: true }));
   if (atBottom) tl.scrollTop = tl.scrollHeight;
+  markFound(tl);
+  if (found.id && Date.now() < found.until) tl.querySelector(`.msg[data-id="${CSS.escape(found.id)}"]`)?.scrollIntoView({ block: "center" });
   const last = thread.events[thread.events.length - 1];
   if (last && !last.getId().startsWith("~") && document.hasFocus()) client.sendReadReceipt(last).catch(() => {});
 }
 
 function hitList(evs, room, emptyText) {
   if (!evs.length) return el("div", { class: "empty" }, emptyText);
-  return evs.map((ev) => el("div", { class: "search-hit", onclick: () => (ev.threadRootId && ev.threadRootId !== ev.getId() ? openThread(ev.threadRootId) : scrollToEvent(ev.getId())) },
+  return evs.map((ev) => el("div", { class: "search-hit", onclick: () => jumpToEvent(room.roomId, ev.getId(), accOf(room)?.rec.id, ev.threadRootId) },
     el("div", { class: "m-head" }, userAvatar(ev.getSender(), 20, room), el("span", { class: "m-name" }, ev.sender?.name || ev.getSender()), el("span", { class: "m-time" }, new Date(ev.getTs()).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }))),
     el("div", { class: "m-body" }, eventPreviewText(ev).slice(0, 300))));
 }
@@ -3846,8 +3871,13 @@ function hlNodes(text, q) {
   return highlight(text, q).map((seg) => (seg.hit ? el("mark", {}, seg.text) : document.createTextNode(seg.text)));
 }
 async function jumpToEvent(roomId, eventId, accId, threadRootId) {
-  await openRoom(roomId, true, accId);
-  if (threadRootId && threadRootId !== eventId) return openThread(threadRootId);
+  await openRoom(roomId, true, accId, { keepSearch: true });
+  if (threadRootId && threadRootId !== eventId) {
+    await openThread(threadRootId);
+    // reply of a thread: highlighted in the thread panel once it is shown
+    for (let i = 0; i < 25 && !$(`#cb-body .msg[data-id="${CSS.escape(eventId)}"]`); i++) await new Promise((r) => setTimeout(r, 200));
+    return scrollToEvent(eventId, { focus: true, inThread: true });
+  }
   const room = client.getRoom(roomId);
   // Old message: load history until it is found (15 pages at most)
   for (let i = 0; i < 15 && room && !$(`.msg[data-id="${CSS.escape(eventId)}"]`); i++) {
@@ -3856,7 +3886,7 @@ async function jumpToEvent(roomId, eventId, accId, threadRootId) {
     try { await client.scrollback(room, 50); } catch { break; }
     renderTimeline();
   }
-  scrollToEvent(eventId);
+  scrollToEvent(eventId, { focus: true });
 }
 function showSearch(scope = currentRoomId ? "room" : "all") {
   const box = el("input", { placeholder: T("Search messages"), "aria-label": T("Search messages"), type: "search" });
@@ -3928,7 +3958,9 @@ function showSearch(scope = currentRoomId ? "room" : "all") {
     res.addEventListener("click", (e) => { if (e.target.closest(".search-hit")) closeTopModal(); }, true);
     modal(T("Search all rooms"), el("div", { class: "search-modal" }, ...nodes), [], { wide: true });
   }
-  setTimeout(() => box.focus(), 40);
+  // focus in the search field at once, and again once the click or shortcut that opened it is over
+  box.focus();
+  setTimeout(() => { if (document.activeElement !== box) box.focus(); }, 60);
   run();
 }
 
