@@ -70,12 +70,15 @@ export function normalizeUserId(input, domain) {
   return u;
 }
 
-/** Full room address from user input ("general", "#general", "!id:server"). */
+/**
+ * Full room address from user input ("general", "#general", "!id:server").
+ * Only an alias gets the server added: since room version 12, a room ID has no server ("!abc…").
+ */
 export function normalizeRoomAddress(input, domain) {
   let r = String(input || "").trim();
   if (!r) return "";
   if (!/^[#!]/.test(r)) r = "#" + r;
-  if (!r.includes(":")) r += ":" + domain;
+  if (r.startsWith("#") && !r.includes(":")) r += ":" + domain;
   return r;
 }
 

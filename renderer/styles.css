@@ -657,3 +657,19 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .emoji-grid button,.ac-em,.m-body.big-emoji,.sas > div,.reaction:not(.add),.emoji-cats button{font-family:var(--emoji-font);font-variant-emoji:emoji}
 .reaction:not(.add) span{font-family:var(--font);font-variant-emoji:normal}
 
+/* Spaces: bar on the left of the conversation list */
+.spacebar{width:64px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;background:var(--bg-nav);border-right:1px solid var(--g-250);overflow-y:auto;scrollbar-width:none}
+.space-btn{position:relative;width:44px;height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:transparent;border-radius:12px;cursor:pointer;color:var(--text)}
+.space-btn::before{content:"";position:absolute;left:-10px;top:50%;width:4px;height:0;border-radius:0 3px 3px 0;background:var(--text-strong);transform:translateY(-50%);transition:height .15s}
+.space-btn:hover::before{height:16px}
+.space-btn.on::before{height:32px}
+.space-btn .avatar{border-radius:12px}
+.space-btn.on .avatar,.space-btn.on .space-home{outline:2px solid var(--primary);outline-offset:2px}
+.space-btn .badge{position:absolute;right:-6px;bottom:-4px;min-width:18px;height:18px;font-size:11px;padding:0 5px;border:2px solid var(--bg-nav)}
+.space-btn.drop{box-shadow:0 -3px 0 var(--primary)}
+.space-home{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:var(--bg-hover)}
+.space-sep{width:28px;height:2px;border-radius:1px;background:var(--g-250);flex-shrink:0}
+.space-head{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:15px;color:var(--text-strong)}
+.space-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.space-browse{min-height:240px;max-height:60vh;overflow-y:auto;margin-bottom:8px}
+:root[data-motion="reduce"] .space-btn::before{transition:none}

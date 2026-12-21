@@ -105,6 +105,8 @@ describe("input normalisation", () => {
     expect(normalizeRoomAddress("general", "example.com")).toBe("#general:example.com");
     expect(normalizeRoomAddress("#general:other.org", "example.com")).toBe("#general:other.org");
     expect(normalizeRoomAddress("!abc:example.com", "x")).toBe("!abc:example.com");
+    // room version 12: the room ID has no server, nothing is added
+    expect(normalizeRoomAddress("!n7n6N8frkgW_bcZS2i4HzPa0XSeDqJM04h9laDRvCWM", "example.com")).toBe("!n7n6N8frkgW_bcZS2i4HzPa0XSeDqJM04h9laDRvCWM");
     expect(normalizeRoomAddress("  ", "x")).toBe("");
   });
 });

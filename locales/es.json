@@ -1053,5 +1053,14 @@
   "The reply could not be sent: {0}": "No se pudo enviar la respuesta: {0}",
   "Join the room": "Unirse a la sala",
   "Do you want to join {0}? Its members will see that you have joined.": "¿Quiere unirse a {0}? Sus miembros verán que se ha unido.",
-  "{0}: ": "{0}: "
+  "{0}: ": "{0}: ",
+  "Browse the space": "Explorar el espacio",
+  "Ctrl+Alt+↑ / Ctrl+Alt+↓": "Ctrl+Alt+↑ / Ctrl+Alt+↓",
+  "Leave the space": "Salir del espacio",
+  "No conversation of this space yet.": "Todavía no hay conversaciones en este espacio.",
+  "Previous / next space": "Espacio anterior / siguiente",
+  "Space: ": "Espacio: ",
+  "Space “{0}”": "Espacio «{0}»",
+  "Space options": "Opciones del espacio",
+  "This space has no rooms yet.": "Este espacio aún no tiene salas."
 }

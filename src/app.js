@@ -14,6 +14,7 @@ import { matches, highlight, snippet, terms } from "./search.js";
 import { STATUS_DURATIONS, statusExpiry, presenceMessage, quietHoursActive } from "./status.js";
 import { messagePresets, reminderPresets, parseLocalDateTime, dueItems, whenLabel } from "./scheduler.js";
 import { POLL_START, POLL_RESPONSE, POLL_END, isPollStart, parsePoll, buildPoll, buildResponse, buildEnd, tally, responseAnswers, MAX_ANSWERS } from "./polls.js";
+import { SPACE_ORDER_EVENT, spaceChildren, roomsInSpace, topLevelSpaces, orderSpaces, moveSpace, normalizeSpaceOrder } from "./spaces.js";
 import { SECTIONS_EVENT, normalizeSections, sectionOf, addSection, renameSection, removeSection, moveSection, placeRoom, stepRoomInSection, orderedRooms } from "./sections.js";
 import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordFor, sealJson, openJson, importAesKey } from "./accounts.js";
 import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
@@ -590,7 +591,7 @@ function bindClientEvents(acc) {
   c.on(sdk.ClientEvent.AccountData, (ev) => {
     if (ev.getType() === "m.direct") scheduleRoomList();
     if (ev.getType() === THEME_EVENT && acc === accounts[0]) syncThemeFromProfile();
-    if (ev.getType() === SECTIONS_EVENT && acc === accounts[0]) scheduleRoomList();
+    if ((ev.getType() === SECTIONS_EVENT || ev.getType() === SPACE_ORDER_EVENT) && acc === accounts[0]) scheduleRoomList();
   });
   c.on(sdk.RoomEvent.Receipt, (_ev, room) => { scheduleRoomList(); if (cur(room.roomId)) scheduleTimeline(); });
   c.on(sdk.RoomEvent.UnreadNotifications, scheduleRoomList);
@@ -616,7 +617,7 @@ function bindClientEvents(acc) {
   });
   c.on(sdk.MatrixEventEvent.Replaced, (ev) => { if (cur(ev.getRoomId())) scheduleTimeline(); });
   c.on(sdk.RoomStateEvent.Events, (ev) => {
-    if (ev.getType() === "m.room.encryption") scheduleRoomList();       // padlock in the list
+    if (ev.getType() === "m.room.encryption" || ev.getType() === "m.space.child") scheduleRoomList();       // padlock, rooms of a space
     if (cur(ev.getRoomId())) { renderRoomHeader(); scheduleTimeline(); }
   });
   c.on(sdk.RoomMemberEvent.Typing, (_ev, member) => { if (cur(member.roomId)) mainComposer?.renderTyping(); });
@@ -863,7 +864,7 @@ function mergedRooms(filterId = prefs.accFilter || "all") {
   for (const acc of accounts) {
     if (!acc.client || (filterId !== "all" && acc.rec.id !== filterId)) continue;
     for (const r of acc.client.getVisibleRooms()) {
-      if (r.isSpaceRoom() || !["join", "invite"].includes(r.getMyMembership()) || isPackLibrary(r)) continue;
+      if (!["join", "invite"].includes(r.getMyMembership()) || (r.isSpaceRoom() && r.getMyMembership() === "join") || isPackLibrary(r)) continue;
       if (!byId.has(r.roomId)) byId.set(r.roomId, []);
       byId.get(r.roomId).push(acc);
     }
@@ -874,6 +875,142 @@ function mergedRooms(filterId = prefs.accFilter || "all") {
     out.push({ room: owner.client.getRoom(roomId), accs });
   }
   return out;
+}
+
+// ----- Spaces: bar on the left of the list; a space filters the list to its rooms (sub-spaces included) -----
+/** Spaces joined by the accounts of the filter: Map space ID → room (one copy). */
+function joinedSpaces(filterId = prefs.accFilter || "all") {
+  const out = new Map();
+  for (const acc of accounts) {
+    if (!acc.client || (filterId !== "all" && acc.rec.id !== filterId)) continue;
+    for (const r of acc.client.getRooms()) if (r.isSpaceRoom() && r.getMyMembership() === "join" && !out.has(r.roomId)) out.set(r.roomId, r);
+  }
+  return out;
+}
+/** Children of a space, as known by the first account that has joined it. */
+function childrenOfSpace(spaceId) {
+  for (const acc of accounts) {
+    const r = acc.client?.getRoom(spaceId);
+    if (r?.getMyMembership() !== "join") continue;
+    return spaceChildren(r.currentState.getStateEvents("m.space.child").map((e) => ({ stateKey: e.getStateKey(), content: e.getContent(), ts: e.getTs() }))).map((c) => c.id);
+  }
+  return [];
+}
+const isSpaceId = (id) => accounts.some((a) => a.client?.getRoom(id)?.isSpaceRoom());
+const spaceOrderClient = () => accounts[0]?.client;
+/** Selected space (room object), or null for "Home" (every conversation). */
+function currentSpace(spaces = joinedSpaces()) {
+  return (prefs.space && spaces.get(prefs.space)) || null;
+}
+/** Does a conversation belong to a space? Its rooms, sub-spaces included; a direct message with one of its members. */
+function spaceMatcher(space) {
+  const rooms = roomsInSpace(space.roomId, childrenOfSpace, isSpaceId);
+  return (room) => rooms.has(room.roomId) || (isDM(room) && space.getMember(dmPartner(room))?.membership === "join");
+}
+function selectSpace(id) {
+  prefs.space = id || "";
+  savePrefs();
+  renderRoomList();
+}
+function orderedSpaces(spaces) {
+  const top = topLevelSpaces([...spaces.keys()], childrenOfSpace);
+  const saved = normalizeSpaceOrder(spaceOrderClient()?.getAccountData(SPACE_ORDER_EVENT)?.getContent());
+  return orderSpaces(top, saved, (id) => roomName(spaces.get(id)));
+}
+async function saveSpaceOrder(order) {
+  try { await spaceOrderClient().setAccountData(SPACE_ORDER_EVENT, { order }); }
+  catch (e) { toast(e.data?.error || e.message, true); }
+  renderRoomList();
+}
+let dragSpaceId = null;
+function renderSpaceBar(items) {
+  const bar = $("#space-bar");
+  const spaces = joinedSpaces();
+  if (!spaces.size) { bar.classList.add("hidden"); bar.replaceChildren(); if (prefs.space) { prefs.space = ""; savePrefs(); } return; }
+  bar.classList.remove("hidden");
+  const order = orderedSpaces(spaces);
+  const count = (match) => aggregateUnread(items.filter(({ room }) => match(room)).map(({ room }) => unreadInfo(room)));
+  const button = (id, label, avatar, counts) => {
+    const on = (prefs.space || "") === id;
+    const b = el("button", { type: "button", class: "space-btn" + (on ? " on" : ""), title: label, "aria-pressed": String(on),
+      "aria-label": label + (counts.total ? ", " + tp(counts.total, "{0} unread", "{0} unread") : ""), onclick: () => selectSpace(id) }, avatar);
+    if (counts.total) b.append(el("span", { class: "badge " + (counts.hl ? "danger" : "secondary") }, badgeLabel(counts.total)));
+    return b;
+  };
+  const home = button("", T("Home"), el("span", { class: "space-home", html: icon("home", 22) }), count(() => true));
+  const nodes = order.map((id) => {
+    const space = spaces.get(id);
+    const owner = accOf(space);
+    const av = avatarEl(space.roomId, roomName(space), space.getMxcAvatarUrl(), 40);
+    if (multi() && owner) av.style.boxShadow = `0 0 0 2px var(--bg-sidebar), 0 0 0 4px ${owner.rec.color}`;
+    const b = button(id, roomName(space), av, count(spaceMatcher(space)));
+    b.draggable = true;
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); showMenu(e.clientX, e.clientY, spaceMenuItems(space)); });
+    b.addEventListener("dragstart", (e) => { dragSpaceId = id; e.dataTransfer.effectAllowed = "move"; });
+    b.addEventListener("dragend", () => { dragSpaceId = null; });
+    b.addEventListener("dragover", (e) => { if (dragSpaceId && dragSpaceId !== id) { e.preventDefault(); b.classList.add("drop"); } });
+    b.addEventListener("dragleave", () => b.classList.remove("drop"));
+    b.addEventListener("drop", (e) => { e.preventDefault(); b.classList.remove("drop"); if (dragSpaceId && dragSpaceId !== id) saveSpaceOrder(moveSpace(order, dragSpaceId, id)); });
+    return b;
+  });
+  bar.replaceChildren(home, el("div", { class: "space-sep", role: "separator" }), ...nodes);
+}
+function spaceMenuItems(space) {
+  return [
+    { icon: "check", label: T("Mark as read"), action: () => markSpaceRead(space) },
+    { icon: "directory", label: T("Browse the space"), action: () => browseSpace(space) },
+    "-",
+    { icon: "door", label: T("Leave the space"), danger: true, action: () => leaveRoom(space) },
+  ];
+}
+function markSpaceRead(space) {
+  const match = spaceMatcher(space);
+  let n = 0;
+  for (const { room } of mergedRooms("all")) if (match(room) && unreadInfo(room).any) { markRead(room, true); n++; }
+  toast(n ? tp(n, "{0} conversation marked as read", "{0} conversations marked as read") : T("Everything is already read"), "ok");
+}
+/** Next / previous space of the bar ("Home" first). */
+function stepSpace(dir) {
+  const ids = ["", ...orderedSpaces(joinedSpaces())];
+  if (ids.length < 2) return;
+  const i = Math.max(0, ids.indexOf(prefs.space || ""));
+  selectSpace(ids[(i + dir + ids.length) % ids.length]);
+}
+/** Rooms and sub-spaces of a space (server hierarchy): join or open them. */
+async function browseSpace(space) {
+  const c = roomClient(space);
+  const list = el("div", { class: "space-browse" });
+  const more = el("button", { class: "btn secondary small hidden" }, T("Load more"));
+  let token, via = new Map();
+  const row = (r) => {
+    const joined = c.getRoom(r.room_id)?.getMyMembership() === "join";
+    const isSub = r.room_type === "m.space";
+    const name = r.name || r.canonical_alias || r.room_id;
+    return el("div", { class: "dir-row" }, avatarEl(r.room_id, name, r.avatar_url, 36),
+      el("div", { class: "mn" }, el("div", {}, (isSub ? T("Space: ") : "") + name),
+        el("div", {}, tp(r.num_joined_members || 0, "{0} member{1}", "{0} members{1}", r.topic ? " · " + r.topic : ""))),
+      el("button", { class: "btn small " + (joined ? "secondary" : "primary"), onclick: async () => {
+        closeTopModal();
+        if (joined) return isSub ? selectSpace(r.room_id) : openRoom(r.room_id, true, accOf(space)?.rec.id);
+        useAccount(accOf(space));
+        await joinAndOpen(r.room_id, { via: via.get(r.room_id) || [] });
+      } }, joined ? T("Open") : T("Join")));
+  };
+  const load = async () => {
+    more.disabled = true;
+    try {
+      const res = await c.getRoomHierarchy(space.roomId, 50, 5, false, token);
+      for (const r of res.rooms) for (const ch of r.children_state || []) if (Array.isArray(ch.content?.via)) via.set(ch.state_key, ch.content.via.slice(0, 5));
+      list.append(...res.rooms.filter((r) => r.room_id !== space.roomId).map(row));
+      if (!list.children.length) list.append(el("div", { class: "empty" }, T("This space has no rooms yet.")));
+      token = res.next_batch;
+      more.classList.toggle("hidden", !token);
+    } catch (e) { list.append(el("div", { class: "error" }, e.data?.error || e.message)); }
+    more.disabled = false;
+  };
+  more.addEventListener("click", load);
+  load();
+  modal(T("Space “{0}”", roomName(space)), [space.currentState.getStateEvents("m.room.topic", "")?.getContent().topic ? el("p", { class: "hint" }, space.currentState.getStateEvents("m.room.topic", "").getContent().topic) : null, list, more], [[T("Close"), "primary", null]], { wide: true });
 }
 
 function renderAccountFilter() {
@@ -900,7 +1037,12 @@ function renderRoomListImpl() {
   // No partial rendering while the cache loads (rooms added one by one): the index stays displayed
   if (!listGateOpen()) return;
   renderAccountFilter();
-  const items = mergedRooms();
+  const allItems = mergedRooms();
+  renderSpaceBar(allItems);
+  const space = currentSpace();
+  const inSpace = space ? spaceMatcher(space) : null;
+  // invitations stay visible in every space
+  const items = inSpace ? allItems.filter(({ room }) => room.getMyMembership() === "invite" || inSpace(room)) : allItems;
   // Information computed once per room and per rendering
   const infos = new Map();
   for (const { room: r, accs } of items) {
@@ -960,7 +1102,9 @@ function renderRoomListImpl() {
     nodes.push(h);
     if (!isCol) for (const r of arr) nodes.push(roomItem(r, infos.get(r)));
   }
-  if (!rooms.length) nodes.push(el("div", { class: "sb-empty" }, T("No conversations yet.")));
+  if (!rooms.length) nodes.push(el("div", { class: "sb-empty" }, space ? T("No conversation of this space yet.") : T("No conversations yet.")));
+  if (space) nodes.unshift(el("div", { class: "space-head", role: "listitem" }, el("b", {}, roomName(space)),
+    el("button", { class: "sb-menu", title: T("Space options"), "aria-label": T("Space options"), html: icon("kebab", 16), onclick: (e) => menuAt(e.currentTarget, spaceMenuItems(space)) })));
   reconcile($("#room-list"), nodes);
   // Total unread of every account (application badge, window title)
   const totalUnread = mergedRooms("all").reduce((n, { room }) => n + unreadInfo(room).total, 0);
@@ -1340,6 +1484,7 @@ const SHORTCUTS = [
   [`${MOD}+${T("Shift")}+F`, T("Search all rooms")],
   [T("Alt+↑ / Alt+↓"), T("Previous / next room")],
   [T("Alt+Shift+↑ / Alt+Shift+↓"), T("Previous / next unread room")],
+  [T("Ctrl+Alt+↑ / Ctrl+Alt+↓"), T("Previous / next space")],
   [T("Esc"), T("Mark the room as read (empty composer)")],
   [T("Shift+Esc"), T("Mark all as read")],
   ["↑", T("Edit my last message (empty composer)")],
@@ -1392,7 +1537,10 @@ document.addEventListener("keydown", (e) => {
   if (isMod(e) && e.key === "0") { e.preventDefault(); setScale(0); return; }
   if (e.key === "Escape" && e.shiftKey && client) { e.preventDefault(); markAllRead(); return; }
   if (e.key === "Escape") { $("#lightbox").classList.add("hidden"); closePickers(); hideMenu(); }
-  if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && client) {
+  if (e.altKey && e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && client) {
+    e.preventDefault();
+    stepSpace(e.key === "ArrowDown" ? 1 : -1);
+  } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && client) {
     e.preventDefault();
     stepRoom(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
   }

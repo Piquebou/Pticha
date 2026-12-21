@@ -137,16 +137,15 @@ describe("editing a message several times", () => {
   });
   it("editing a message with a mention keeps the mention (pill and m.mentions)", async () => {
     const bob = fx().users.bob;
-    await s.page.fill(composer, "");
-    await s.page.type(composer, "Ping @" + bob.name);
-    // bob listed: the list is computed on input, so while the members are still loading, type the last letter again
-    const listed = s.page.locator("#popover:not(.hidden)", { hasText: bob.name });
-    await expect.poll(async () => {
-      if (await listed.isVisible()) return true;
-      await s.page.keyboard.press("Backspace"); await s.page.keyboard.type(bob.name.slice(-1));
-      return listed.isVisible();
-    }, { timeout: 30000, intervals: [1000] }).toBe(true);
-    await s.page.keyboard.press("Enter");
+    // bob listed: the list is computed on input; while the members are still loading, the mention is typed again
+    const option = s.page.locator("#popover:not(.hidden) >> text=" + bob.name).first();
+    for (let attempt = 0; attempt < 15; attempt++) {
+      await s.page.fill(composer, "");
+      await s.page.type(composer, "Ping @" + bob.name);
+      if (await option.waitFor({ timeout: 2000 }).then(() => true, () => false)) break;
+    }
+    await option.click();                                                    // chosen in the list: a real mention
+    await expect.poll(() => s.page.locator("#popover:not(.hidden)").count()).toBe(0);
     await s.page.type(composer, "please");
     await s.page.keyboard.press("Enter");
     const ping = () => s.page.locator("#timeline .msg[data-id]").filter({ has: s.page.locator(".m-body", { hasText: "please" }) }).last();

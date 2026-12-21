@@ -79,7 +79,9 @@ export default async function setup({ provide }) {
   // root: server administrator (administration panel)
   const root = await register(hs, secret, `${run}_root`, true);
   await api(hs, "POST", "/_matrix/client/v3/createRoom", { token: root.token, body: { name: `ops-${run}`, preset: "private_chat" } });
-  for (const u of [alice, bob, carol, dave, frank, root]) await api(hs, "PUT", `/_matrix/client/v3/user/${q(u.userId)}/account_data/io.github.piquebou.pticha.welcome`, { token: u.token, body: { done: true, version: 1 } });
+  // gina: spaces (her own space tree, created by the test)
+  const gina = await register(hs, secret, `${run}_gina`);
+  for (const u of [alice, bob, carol, dave, frank, root, gina]) await api(hs, "PUT", `/_matrix/client/v3/user/${q(u.userId)}/account_data/io.github.piquebou.pticha.welcome`, { token: u.token, body: { done: true, version: 1 } });
 
-  provide("e2e", { hs, run, password: PASSWORD, users: { alice, bob, carol, dave, erin, frank, root }, rooms: { general, club, dm, many, quiet } });
+  provide("e2e", { hs, run, password: PASSWORD, users: { alice, bob, carol, dave, erin, frank, root, gina }, rooms: { general, club, dm, many, quiet } });
 }
