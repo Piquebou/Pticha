@@ -697,3 +697,8 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1px solid var(--l
 .vp-wave:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .vp-time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--text-muted);min-width:34px}
 .vp-speed{border:1px solid var(--g-250);background:transparent;color:var(--text);border-radius:10px;font-size:12px;font-weight:700;padding:1px 6px;cursor:pointer}
+/* Requests to join (banner for moderators) */
+.knock-banner{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(--bg-soft);border-bottom:1px solid var(--g-250);font-weight:600}
+.knock-banner span{flex:1}
+.knock-list{min-height:120px;max-height:60vh;overflow-y:auto}
+.modal-sub{font-size:15px;margin:18px 0 4px}

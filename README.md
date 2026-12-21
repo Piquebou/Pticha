@@ -48,6 +48,9 @@ The screenshots are made in the real application with fictional data (`node scri
 - **Spaces**: bar of spaces on the left of the list; a space shows its rooms and those of its sub-spaces, with an
   unread badge per space; browse a space to join its rooms; order chosen by dragging (`Ctrl+Alt+↑/↓` to change space)
 - Public and private rooms, direct messages (one-to-one or group), invitations, room and user directory
+- **Rooms that people ask to join**: request with a message from the directory or a space; moderators see the
+  requests in the room and accept or decline them. Room settings: who can join, publication in the directory, main
+  address, who can write (announcement rooms), who can invite, who can notify the whole room
 - Navigation bar with quick search (`Ctrl+K` / `⌘+K`), back / forward history
 - Conversation list in extended (last message preview), medium or condensed view; sorted by activity or
   by name; grouped by unread, favourites or conversation type

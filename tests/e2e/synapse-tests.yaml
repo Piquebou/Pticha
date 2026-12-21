@@ -14,3 +14,6 @@ rc_invites:
   per_user: {per_second: 1000, burst_count: 1000}
   per_issuer: {per_second: 1000, burst_count: 1000}
 rc_room_creation: {per_second: 1000, burst_count: 1000}
+# Room directory: recent Synapse versions refuse every publication by default; the tests publish rooms
+room_list_publication_rules:
+  - action: allow

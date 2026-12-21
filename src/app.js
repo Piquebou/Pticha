@@ -638,6 +638,8 @@ function bindClientEvents(acc) {
     if (cur(ev.getRoomId())) { renderRoomHeader(); scheduleTimeline(); }
   });
   c.on(sdk.RoomMemberEvent.Typing, (_ev, member) => { if (cur(member.roomId)) mainComposer?.renderTyping(); });
+  // requests to join: banner of the open room updated when one arrives, is accepted or declined
+  c.on(sdk.RoomMemberEvent.Membership, (_ev, member) => { if (cur(member.roomId)) { const r = c.getRoom(member.roomId); if (r) renderKnockBanner(r); } });
   c.on(sdk.UserEvent.Presence, () => { scheduleRoomList(); if (currentRoomId && c === client) renderRoomHeader(); });
   c.on(sdk.UserEvent.AvatarUrl, (_e, u) => { if (u.userId === acc.me) renderMe(); });
   c.on(sdk.UserEvent.DisplayName, (_e, u) => { if (u.userId === acc.me) renderMe(); });
@@ -1010,8 +1012,9 @@ async function browseSpace(space) {
         closeTopModal();
         if (joined) return isSub ? selectSpace(r.room_id) : openRoom(r.room_id, true, accOf(space)?.rec.id);
         useAccount(accOf(space));
+        if (r.join_rule === "knock") return askToJoin(r.room_id, via.get(r.room_id) || []);
         await joinAndOpen(r.room_id, { via: via.get(r.room_id) || [] });
-      } }, joined ? T("Open") : T("Join")));
+      } }, joined ? T("Open") : r.join_rule === "knock" ? T("Ask to join") : T("Join")));
   };
   const load = async () => {
     more.disabled = true;
@@ -1926,6 +1929,48 @@ function renderRoomHeader() {
   star.classList.toggle("on", !!room.tags["m.favourite"]);
   star.title = room.tags["m.favourite"] ? T("Remove from favourites") : T("Add to favourites");
   $("#rh-e2e").classList.toggle("hidden", !room.hasEncryptionStateEvent());
+  renderKnockBanner(room);
+}
+/** Requests to join (room "ask to join"): banner for those who can invite; accept = invite, decline = remove. */
+function renderKnockBanner(room) {
+  const banner = $("#knock-banner");
+  const knocks = room.getMembersWithMembership("knock");
+  if (!knocks.length || !room.canInvite(me)) return banner.classList.add("hidden");
+  banner.replaceChildren(el("span", {}, tp(knocks.length, "{0} request to join", "{0} requests to join")),
+    el("button", { class: "btn small primary", onclick: () => knockRequestsModal(room) }, T("Review")));
+  banner.classList.remove("hidden");
+}
+function knockRequestsModal(room) {
+  const list = el("div", { class: "knock-list" });
+  const render = () => {
+    const knocks = room.getMembersWithMembership("knock");
+    if (!knocks.length) return list.replaceChildren(el("div", { class: "empty" }, T("No pending request.")));
+    list.replaceChildren(...knocks.map((m) => {
+      const reason = m.events.member?.getContent()?.reason;
+      const act = (fn, okText) => async (e) => {
+        e.currentTarget.disabled = true;
+        try { await fn(); toast(okText, "ok"); } catch (err) { toast(err.data?.error || err.message, true); }
+        setTimeout(render, 300);
+      };
+      return el("div", { class: "dir-row" }, userAvatar(m.userId, 36, room),
+        el("div", { class: "mn" }, el("div", {}, m.name || m.userId), el("div", {}, reason ? `${m.userId} · “${reason}”` : m.userId)),
+        el("button", { class: "btn small secondary", onclick: act(() => roomClient(room).kick(room.roomId, m.userId, ""), T("Request declined")) }, T("Decline")),
+        el("button", { class: "btn small primary", onclick: act(() => roomClient(room).invite(room.roomId, m.userId), T("Request accepted: {0} is invited", m.name || m.userId)) }, T("Accept")));
+    }));
+  };
+  render();
+  modal(T("Requests to join"), [list], [[T("Close"), "primary", null]], { wide: true });
+}
+/** Asks to join a room whose access is "ask to join" (optional message to the moderators). */
+async function askToJoin(roomId, via = []) {
+  const reason = el("input", { maxlength: "200", placeholder: T("Optional message for the moderators"), "aria-label": T("Message") });
+  const ok = await modal(T("Ask to join"), [el("p", {}, T("The moderators of the room will accept or decline your request.")), el("label", {}, T("Message"), reason)],
+    [[T("Cancel"), "secondary", null], [T("Send the request"), "primary", true]]);
+  if (!ok) return;
+  try {
+    await client.knockRoom(roomId, { reason: reason.value.trim() || undefined, viaServers: via.length ? via : undefined });
+    toast(T("Request sent: you will be invited once it is accepted."), "ok");
+  } catch (e) { toast(e.data?.error || e.message, true); }
 }
 $("#rh-star").addEventListener("click", () => toggleFav(client.getRoom(currentRoomId)));
 
@@ -3995,14 +4040,53 @@ async function editRoomModal() {
   const who = el("select", { "aria-label": T("Who can notify the whole room") },
     [[0, T("Everyone")], [50, T("Moderators")], [100, T("Administrators")]].map(([v, l]) => el("option", { value: v, selected: roomNotifLevel === v }, l)));
   if (![0, 50, 100].includes(roomNotifLevel)) who.prepend(el("option", { value: roomNotifLevel, selected: true }, T("Level {0}", roomNotifLevel)));
+  // Who may write (announcement room) and invite: "events_default" and "invite" power levels
+  const levelSelect = (label, current, choices) => {
+    const sel = el("select", { "aria-label": label }, choices.map(([v, l]) => el("option", { value: v, selected: current === v }, l)));
+    if (!choices.some(([v]) => v === current)) sel.prepend(el("option", { value: current, selected: true }, T("Level {0}", current)));
+    return sel;
+  };
+  const writeLevel = pl.events_default ?? 0, inviteLevel = pl.invite ?? 0;
+  const writers = levelSelect(T("Who can send messages"), writeLevel, [[0, T("Everyone")], [50, T("Moderators (announcements)")]]);
+  const inviters = levelSelect(T("Who can invite"), inviteLevel, [[0, T("Everyone")], [50, T("Moderators")]]);
+  // Access: who can join, publication in the directory, main address
+  const canEditRule = room.currentState.maySendStateEvent("m.room.join_rules", me) && !isDM(room);
+  const rule = room.getJoinRule();
+  const ruleSel = el("select", { "aria-label": T("Who can join") },
+    [["invite", T("Invited people only")], ["knock", T("Anyone can ask to join")], ["public", T("Anyone (public room)")]].map(([v, l]) => el("option", { value: v, selected: rule === v }, l)));
+  if (!["invite", "knock", "public"].includes(rule)) ruleSel.prepend(el("option", { value: rule, selected: true }, T("Members of a space")));
+  const published = el("input", { type: "checkbox", disabled: true });
+  let wasPublished = false;
+  client.getRoomDirectoryVisibility(room.roomId).then((r) => { wasPublished = r?.visibility === "public"; published.checked = wasPublished; published.disabled = false; }).catch(() => {});
+  const currentAlias = room.getCanonicalAlias() || "";
+  const canEditAlias = room.currentState.maySendStateEvent("m.room.canonical_alias", me) && !isDM(room);
+  const alias = el("input", { value: currentAlias, placeholder: "#" + T("name") + ":" + client.getDomain(), "aria-label": T("Main address") });
   const ok = await modal(T("Edit room"), [el("label", {}, T("Name"), name), el("label", {}, T("Topic"), topic), el("label", {}, T("Avatar"), avatar),
-    canEditLevels ? el("label", {}, T("Who can notify the whole room"), who, el("div", { class: "hint" }, T("@room, @all and @here notify every member."))) : null],
+    canEditLevels ? el("label", {}, T("Who can notify the whole room"), who, el("div", { class: "hint" }, T("@room, @all and @here notify every member."))) : null,
+    canEditLevels ? el("label", {}, T("Who can send messages"), writers) : null,
+    canEditLevels ? el("label", {}, T("Who can invite"), inviters) : null,
+    canEditRule || canEditAlias ? el("h3", { class: "modal-sub" }, T("Access")) : null,
+    canEditRule ? el("label", {}, T("Who can join"), ruleSel, el("div", { class: "hint" }, T("“Ask to join”: people send a request that moderators accept or decline."))) : null,
+    canEditRule ? el("label", { class: "toggle-row" }, el("div", {}, T("Published in the room directory"), el("small", {}, T("Everyone on the server can find the room."))), published) : null,
+    canEditAlias ? el("label", {}, T("Main address"), alias, el("div", { class: "hint" }, T("Lets people join with an address such as #team:server."))) : null],
   [[T("Cancel"), "secondary", null], [T("Save"), "primary", true]]);
   if (!ok) return;
   try {
-    if (canEditLevels && +who.value !== roomNotifLevel) {
+    const levels = { notifications: +who.value, write: +writers.value, invite: +inviters.value };
+    if (canEditLevels && (levels.notifications !== roomNotifLevel || levels.write !== writeLevel || levels.invite !== inviteLevel)) {
       const fresh = room.currentState.getStateEvents("m.room.power_levels", "")?.getContent() || {};
-      await client.sendStateEvent(room.roomId, "m.room.power_levels", { ...fresh, notifications: { ...(fresh.notifications || {}), room: +who.value } }, "");
+      await client.sendStateEvent(room.roomId, "m.room.power_levels", { ...fresh, events_default: levels.write, invite: levels.invite,
+        notifications: { ...(fresh.notifications || {}), room: levels.notifications } }, "");
+    }
+    if (canEditRule && ruleSel.value !== rule && ["invite", "knock", "public"].includes(ruleSel.value)) await client.sendStateEvent(room.roomId, "m.room.join_rules", { join_rule: ruleSel.value }, "");
+    if (canEditRule && !published.disabled && published.checked !== wasPublished) await client.setRoomDirectoryVisibility(room.roomId, published.checked ? "public" : "private");
+    const wanted = normalizeRoomAddress(alias.value, client.getDomain());
+    if (canEditAlias && alias.value.trim() && wanted !== currentAlias) {
+      if (!/^#[^\s:]+:[^\s]+$/.test(wanted)) throw new Error(T("Invalid address: {0}", wanted));
+      try { await client.createAlias(wanted, room.roomId); }
+      catch (e) { if (e.errcode !== "M_ROOM_IN_USE" || (await client.getRoomIdForAlias(wanted).catch(() => ({})))?.room_id !== room.roomId) throw e; }
+      const ca = room.currentState.getStateEvents("m.room.canonical_alias", "")?.getContent() || {};
+      await client.sendStateEvent(room.roomId, "m.room.canonical_alias", { ...ca, alias: wanted }, "");
     }
     if (name.value !== room.name) await client.setRoomName(room.roomId, name.value);
     if (topic.value !== (room.currentState.getStateEvents("m.room.topic", "")?.getContent().topic || "")) await client.setRoomTopic(room.roomId, topic.value);
@@ -4026,9 +4110,11 @@ async function directoryModal() {
         list.innerHTML = "";
         for (const pr of r.chunk) {
           const joined = client.getRoom(pr.room_id)?.getMyMembership() === "join";
+          const knock = !joined && pr.join_rule === "knock";
           list.append(el("div", { class: "dir-row" }, avatarEl(pr.room_id, pr.name || pr.canonical_alias || "?", pr.avatar_url, 36),
             el("div", { class: "mn" }, el("div", {}, pr.name || pr.canonical_alias || pr.room_id), el("div", {}, tp(pr.num_joined_members, "{0} member{1}", "{0} members{1}", pr.topic ? " · " + pr.topic : ""))),
-            el("button", { class: "btn small " + (joined ? "secondary" : "primary"), onclick: () => { closeTopModal(); joined ? openRoom(pr.room_id, true, activeAcc?.rec.id) : joinAndOpen(pr.canonical_alias || pr.room_id); } }, joined ? T("Open") : T("Join"))));
+            el("button", { class: "btn small " + (joined ? "secondary" : "primary"), onclick: () => { closeTopModal(); joined ? openRoom(pr.room_id, true, activeAcc?.rec.id) : knock ? askToJoin(pr.room_id) : joinAndOpen(pr.canonical_alias || pr.room_id); } },
+              joined ? T("Open") : knock ? T("Ask to join") : T("Join"))));
         }
         if (!r.chunk.length) list.innerHTML = T("<div class='empty'>No public room found.</div>");
       } else {
