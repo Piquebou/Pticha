@@ -28,9 +28,9 @@ describe("merged list", () => {
     // (the list updates during the second account's 1st sync: wait until it is stable)
     const item = roomItem(s.page, `team-${fx().run}`);
     const bar = async () => (await item.count()) === 1 ? item.locator(".acc-bar").evaluate((n) => n.style.background) : "";
-    await expect.poll(bar, { timeout: 20000 }).toMatch(/linear-gradient/);
+    // a single account also gives a gradient (one colour): wait for both colours (two bands = 4 colour stops)
+    await expect.poll(async () => ((await bar()).match(/rgb\(/g) || []).length, { timeout: 30000 }).toBeGreaterThanOrEqual(4);
     expect(await item.count()).toBe(1);
-    expect(((await bar()).match(/rgb\(/g) || []).length).toBeGreaterThanOrEqual(4);   // two colours
   });
   it("account filter: only that account's rooms", async () => {
     await s.page.locator("#acc-filter .acc-chip").nth(1).click();
