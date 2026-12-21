@@ -1,6 +1,6 @@
 // Saved messages: "Save for later" in a message's menu, list in the avatar menu, opening and removing
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx, roomItem, sendAs, accountData } from "./helpers.js";
+import { launch, login, fx, roomItem, sendAs, accountData, axeViolations } from "./helpers.js";
 
 let s;
 const tag = () => "save-me-" + fx().run.slice(-5);
@@ -29,6 +29,7 @@ describe("saved messages", () => {
     const row = s.page.locator(".saved-list .saved-hit", { hasText: tag() });
     await row.waitFor({ timeout: 15000 });
     expect(await row.textContent()).toContain(`club-${fx().run}`);
+    expect(await axeViolations(s.page)).toEqual([]);
     await row.click();
     await expect.poll(() => s.page.textContent("#rh-name")).toContain(`club-${fx().run}`);
     await expect.poll(() => msg().getAttribute("class")).toContain("highlight");

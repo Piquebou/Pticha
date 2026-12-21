@@ -1,7 +1,7 @@
 // Spaces: bar on the left of the list, list filtered to the rooms of a space (sub-spaces included),
 // unread badge, browsing the space and joining one of its rooms, keyboard
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx, roomItem, sendAs } from "./helpers.js";
+import { launch, login, fx, roomItem, sendAs, axeViolations } from "./helpers.js";
 
 const q = encodeURIComponent;
 async function api(user, method, path, body) {
@@ -55,6 +55,7 @@ describe("spaces", () => {
     expect(text).not.toContain(`outside-${fx().run}`);
     expect(text).toContain(`Company ${fx().run}`);                                               // header of the space
     expect(await spaceBtn(`Company ${fx().run}`).getAttribute("aria-pressed")).toBe("true");
+    expect(await axeViolations(s.page)).toEqual([]);                                             // bar of spaces, space header
   });
   it("a message in a room of a sub-space shows an unread badge on the space", async () => {
     await s.page.locator("#space-bar .space-btn").first().click();                              // Home
@@ -73,6 +74,7 @@ describe("spaces", () => {
     const row = s.page.locator(".space-browse .dir-row", { hasText: `open-${fx().run}` });
     await row.waitFor({ timeout: 20000 });
     expect(await s.page.locator(".space-browse .dir-row", { hasText: `Engineering ${fx().run}` }).textContent()).toContain("Space: ");
+    expect(await axeViolations(s.page)).toEqual([]);
     await row.locator("button", { hasText: "Join" }).click();
     await expect.poll(() => s.page.textContent("#rh-name").catch(() => ""), { timeout: 20000 }).toContain(`open-${fx().run}`);
     const r = await fetch(`${fx().hs}/_matrix/client/v3/joined_rooms`, { headers: { Authorization: "Bearer " + fx().users.gina.token } });

@@ -54,6 +54,13 @@ export async function login(page, user, { hs = fx().hs } = {}) {
   await page.waitForFunction(() => document.querySelectorAll("#room-list .sb-item").length > 0, null, { timeout: 30000 });
 }
 
+/** axe-core violations (WCAG 2.0/2.1 levels A and AA, best practices) of the displayed page. */
+export async function axeViolations(page) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.evaluate(require("axe-core").source);
+  return page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] } }))
+    .violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`));
+}
+
 /** Sends a message through the Matrix API (on behalf of another user). */
 export async function sendAs(user, roomId, content) {
   const r = await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${randomBytes(8).toString("hex")}`,

@@ -1,7 +1,7 @@
 // Requests to join ("ask to join" rooms) and room access settings: request from the directory, banner and review
 // for the moderator, access changed in "Edit room"
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx, roomItem } from "./helpers.js";
+import { launch, login, fx, roomItem, axeViolations } from "./helpers.js";
 
 const q = encodeURIComponent;
 const get = (user, path) => fetch(fx().hs + path, { headers: { Authorization: "Bearer " + user.token } }).then((r) => r.json());
@@ -40,8 +40,11 @@ describe("requests to join", () => {
     await login(s.page, fx().users.bob);
     await roomItem(s.page, name()).click();
     await expect.poll(() => s.page.textContent("#knock-banner").catch(() => ""), { timeout: 20000 }).toContain("1 request to join");
+    expect(await axeViolations(s.page)).toEqual([]);                                             // banner
     await s.page.click("#knock-banner >> text=Review");
     const row = s.page.locator(".knock-list .dir-row", { hasText: fx().users.dave.userId });
+    await row.waitFor();
+    expect(await axeViolations(s.page)).toEqual([]);                                             // review
     expect(await row.textContent()).toContain("let me in please");
     await row.locator("button", { hasText: "Accept" }).click();
     await expect.poll(async () => (await memberOf(roomId, fx().users.dave.userId)).membership, { timeout: 15000 }).toBe("invite");

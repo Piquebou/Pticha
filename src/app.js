@@ -952,9 +952,11 @@ function renderSpaceBar(items) {
   const count = (match) => aggregateUnread(items.filter(({ room }) => match(room)).map(({ room }) => unreadInfo(room)));
   const button = (id, label, avatar, counts) => {
     const on = (prefs.space || "") === id;
-    const b = el("button", { type: "button", class: "space-btn" + (on ? " on" : ""), title: label, "aria-pressed": String(on),
-      "aria-label": label + (counts.total ? ", " + tp(counts.total, "{0} unread", "{0} unread") : ""), onclick: () => selectSpace(id) }, avatar);
-    if (counts.total) b.append(el("span", { class: "badge " + (counts.hl ? "danger" : "secondary") }, badgeLabel(counts.total)));
+    // name read by screen readers: a hidden text (name and unread count); the avatar initials and the badge are not read
+    avatar.setAttribute("aria-hidden", "true");
+    const b = el("button", { type: "button", class: "space-btn" + (on ? " on" : ""), title: label, "aria-pressed": String(on), onclick: () => selectSpace(id) },
+      avatar, el("span", { class: "sr-only" }, label + (counts.total ? ", " + tp(counts.total, "{0} unread", "{0} unread") : "")));
+    if (counts.total) b.append(el("span", { class: "badge " + (counts.hl ? "danger" : "secondary"), "aria-hidden": "true" }, badgeLabel(counts.total)));
     return b;
   };
   const home = button("", T("Home"), el("span", { class: "space-home", html: icon("home", 22) }), count(() => true));
@@ -2224,7 +2226,8 @@ function voicePlayer(c, mxc, mime) {
   const time = el("span", { class: "vp-time" }, formatDuration(total));
   const play = el("button", { class: "vp-play", title: T("Play the voice message"), "aria-label": T("Play the voice message"), html: icon("play", 18) });
   const speeds = [1, 1.5, 2];
-  const speed = el("button", { class: "vp-speed", title: T("Playback speed"), "aria-label": T("Playback speed") }, "1×");
+  // the visible speed ("1×") is part of the name read by screen readers
+  const speed = el("button", { class: "vp-speed", title: T("Playback speed"), "aria-label": T("Playback speed") + " 1×" }, "1×");
   let loaded = null;
   const load = () => (loaded ||= mediaUrl(mxc, 0, c.file, mime).then((u) => { if (!u) throw new Error(T("Download failed")); audio.src = u; }));
   const paint = () => {
@@ -2240,7 +2243,7 @@ function voicePlayer(c, mxc, mime) {
     try { await load(); } catch (e) { return toast(e.message, true); }
     if (audio.paused) audio.play().catch((e) => toast(e.message, true)); else audio.pause();
   });
-  speed.addEventListener("click", () => { const s = speeds[(speeds.indexOf(audio.playbackRate) + 1) % speeds.length]; audio.playbackRate = s; speed.textContent = s + "×"; });
+  speed.addEventListener("click", () => { const s = speeds[(speeds.indexOf(audio.playbackRate) + 1) % speeds.length]; audio.playbackRate = s; speed.textContent = s + "×"; speed.setAttribute("aria-label", T("Playback speed") + " " + s + "×"); });
   const seek = async (ratio) => {
     try { await load(); } catch { return; }
     const d = Number.isFinite(audio.duration) ? audio.duration : total / 1000;

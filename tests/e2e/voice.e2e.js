@@ -1,7 +1,7 @@
 // Voice messages: recording with the microphone (fake device), sending (Matrix voice message format, as Element),
 // player with waveform; the camera stays refused
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { launch, login, fx, roomItem } from "./helpers.js";
+import { launch, login, fx, roomItem, axeViolations } from "./helpers.js";
 
 let s;
 beforeAll(async () => {
@@ -29,6 +29,7 @@ describe("voice messages", () => {
     await s.page.waitForTimeout(2500);
     await s.page.click("#composer-area .voice-bar >> text=Stop");
     await s.page.waitForSelector("#composer-area .voice-bar audio");
+    expect(await axeViolations(s.page)).toEqual([]);                                             // recording bar (preview)
     await s.page.click("#composer-area .voice-bar >> text=Send");
     await s.page.waitForSelector("#composer-area .voice-bar", { state: "detached", timeout: 20000 });
     await expect.poll(lastVoiceEvent, { timeout: 20000 }).toBeTruthy();
@@ -43,6 +44,7 @@ describe("voice messages", () => {
     const player = s.page.locator("#timeline .voice-player").last();
     await player.waitFor({ timeout: 20000 });
     expect(await player.locator(".vp-wave span").count()).toBe(60);
+    expect(await axeViolations(s.page)).toEqual([]);                                             // player
     await player.locator(".vp-play").click();
     await expect.poll(() => player.locator(".vp-play").getAttribute("aria-label"), { timeout: 15000 }).toBe("Pause");
     await player.locator(".vp-speed").click();
