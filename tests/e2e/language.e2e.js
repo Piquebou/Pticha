@@ -58,3 +58,24 @@ describe("interface in the system language (Spanish)", () => {
 
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });
+
+describe("interface in the system language (German)", () => {
+  const DE = JSON.parse(readFileSync(join(ROOT, "locales/de.json"), "utf8"));
+  let d;
+  beforeAll(async () => { d = await launch({ args: ["--lang=de-DE"] }); });
+  afterAll(async () => { await d?.close(); d?.cleanup(); });
+  it("sign-in screen and account menu translated, no accessibility violation", async () => {
+    await d.page.waitForSelector("#l-hs", { state: "visible" });
+    expect(await d.page.evaluate(() => document.documentElement.lang)).toBe("de");
+    expect((await d.page.textContent("#l-submit")).trim()).toBe(DE["Sign in"]);
+    await login(d.page, fx().users.alice);
+    expect(await d.page.getAttribute("#nb-home", "title")).toBe(DE.Home);
+    await d.page.click("#nb-me");
+    expect(await d.page.textContent("#ctxmenu")).toContain(DE.Preferences);
+    await d.page.keyboard.press("Escape");
+    await d.page.evaluate(AXE);
+    const v = await d.page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } })).violations.map((x) => x.id));
+    expect(v).toEqual([]);
+    expect(d.errors).toEqual([]);
+  });
+});

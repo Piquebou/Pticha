@@ -95,9 +95,10 @@ describe("start with the computer (Linux): autostart entry without command injec
 });
 
 describe("main-process language (tray menu)", () => {
-  it("English, French or Spanish only; any other value → English", () => {
+  it("English, French, Spanish or German only; any other value → English", () => {
     expect(u.isValidLanguage("en") && u.isValidLanguage("fr") && u.isValidLanguage("es")).toBe(true);
-    for (const l of ["de", "", null, "../x", 1]) expect(u.isValidLanguage(l)).toBe(false);
+    expect(u.isValidLanguage("de")).toBe(true);
+    for (const l of ["it", "", null, "../x", 1]) expect(u.isValidLanguage(l)).toBe(false);
     expect(u.mainText("en", "quit")).toBe("Quit");
     expect(u.mainText("xx", "quit")).toBe("Quit");
     expect(u.mainText("en", "unread", 3)).toBe("3 unread");
@@ -146,7 +147,7 @@ describe("right-click menu", () => {
     expect(u.contextMenuItems()).toEqual([]);
   });
   it("labels translated in every language", () => {
-    for (const l of ["en", "fr", "es"]) for (const k of ["undo", "redo", "cut", "copy", "paste", "selectAll", "copyLink", "copyImage", "addToDictionary"])
+    for (const l of ["en", "fr", "es", "de"]) for (const k of ["undo", "redo", "cut", "copy", "paste", "selectAll", "copyLink", "copyImage", "addToDictionary"])
       expect(u.mainText(l, k), `${l}.${k}`).not.toBe(l === "en" ? undefined : u.mainText("en", k));
   });
 });
