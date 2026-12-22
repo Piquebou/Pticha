@@ -18,7 +18,7 @@ import { SAVED_EVENT, normalizeSaved, isSaved, toggleSaved, removeSaved } from "
 import { SPACE_ORDER_EVENT, spaceChildren, roomsInSpace, topLevelSpaces, orderSpaces, moveSpace, normalizeSpaceOrder } from "./spaces.js";
 import { SECTIONS_EVENT, normalizeSections, sectionOf, addSection, renameSection, removeSection, moveSection, placeRoom, stepRoomInSection, orderedRooms } from "./sections.js";
 import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordFor, sealJson, openJson, importAesKey } from "./accounts.js";
-import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
+import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, roomNotifyRights, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
 import { MAX_VOICE_MS, pickRecorderMime, voiceFileName, waveform, readWaveform, isVoiceMessage, audioDuration, formatDuration, voiceContent } from "./voice.js";
@@ -89,7 +89,7 @@ const isMod = (e) => (PLATFORM === "darwin" ? e.metaKey : e.ctrlKey);
 
 const DEFAULT_PREFS = {
   viewMode: "extended", showAvatars: true, sort: "activity", groupUnread: false, groupFav: true, groupType: true,
-  sendOnEnter: true, closeToTray: true, notifications: true, sound: true, urlPreviews: true, showJoinLeave: true, updateCheck: true,
+  sendOnEnter: true, closeToTray: true, notifications: true, sound: true, urlPreviews: true, showJoinLeave: true, updateCheck: true, spacesBar: true,
   quietHours: { enabled: false, days: [1, 2, 3, 4, 5], start: "18:30", end: "08:30", weekend: true },
   uiScale: 100, density: "comfortable", highContrast: false, reduceMotion: false,
 };
@@ -946,7 +946,8 @@ let dragSpaceId = null;
 function renderSpaceBar(items) {
   const bar = $("#space-bar");
   const spaces = joinedSpaces();
-  if (!spaces.size) { bar.classList.add("hidden"); bar.replaceChildren(); if (prefs.space) { prefs.space = ""; savePrefs(); } return; }
+  // no space, or bar hidden by the user (Display menu, Preferences): every conversation is shown
+  if (!spaces.size || !prefs.spacesBar) { bar.classList.add("hidden"); bar.replaceChildren(); if (prefs.space) { prefs.space = ""; savePrefs(); } return; }
   bar.classList.remove("hidden");
   const order = orderedSpaces(spaces);
   const count = (match) => aggregateUnread(items.filter(({ room }) => match(room)).map(({ room }) => unreadInfo(room)));
@@ -976,6 +977,14 @@ function renderSpaceBar(items) {
     return b;
   });
   bar.replaceChildren(home, el("div", { class: "space-sep", role: "separator" }), ...nodes);
+  bar.oncontextmenu = (e) => { if (e.target === bar) { e.preventDefault(); showMenu(e.clientX, e.clientY, [{ icon: "eye", label: T("Hide the spaces bar"), action: () => setSpacesBar(false) }]); } };
+  home.addEventListener("contextmenu", (e) => { e.preventDefault(); showMenu(e.clientX, e.clientY, [{ icon: "eye", label: T("Hide the spaces bar"), action: () => setSpacesBar(false) }]); });
+}
+function setSpacesBar(on) {
+  prefs.spacesBar = on;
+  savePrefs();
+  renderRoomList();
+  if (!on) toast(T("Spaces bar hidden: Display menu → Spaces bar to show it again."), "ok");
 }
 const canEditSpace = (space) => space.currentState.maySendStateEvent("m.space.child", accOf(space)?.me);
 const serverOf = (c) => c.getDomain() || c.getUserId().split(":").slice(1).join(":");
@@ -1042,6 +1051,7 @@ async function createSpaceModal() {
 function spaceMenuItems(space) {
   return [
     { icon: "check", label: T("Mark as read"), action: () => markSpaceRead(space) },
+    { icon: "eye", label: T("Hide the spaces bar"), action: () => setSpacesBar(false) },
     { icon: "directory", label: T("Browse the space"), action: () => browseSpace(space) },
     canEditSpace(space) ? { icon: "plus", label: T("Add existing rooms…"), action: () => addRoomsToSpaceModal(space) } : null,
     canEditSpace(space) ? { icon: "user", label: T("Invite to the space"), action: () => { useAccount(accOf(space)); inviteModal(space.roomId); } } : null,
@@ -1057,6 +1067,7 @@ function markSpaceRead(space) {
 }
 /** Next / previous space of the bar ("Home" first). */
 function stepSpace(dir) {
+  if (!prefs.spacesBar) return;
   const ids = ["", ...orderedSpaces(joinedSpaces())];
   if (ids.length < 2) return;
   const i = Math.max(0, ids.indexOf(prefs.space || ""));
@@ -1652,6 +1663,7 @@ $("#nb-display").addEventListener("click", (e) => {
     { label: T("Medium"), checked: prefs.viewMode === "medium", action: set("viewMode", "medium") },
     { label: T("Condensed"), checked: prefs.viewMode === "condensed", action: set("viewMode", "condensed") },
     { label: T("Avatars"), checked: prefs.showAvatars, action: set("showAvatars", !prefs.showAvatars) },
+    joinedSpaces().size ? { label: T("Spaces bar"), checked: prefs.spacesBar, action: () => setSpacesBar(!prefs.spacesBar) } : null,
     "-",
     { title: T("Sort by") },
     { label: T("Activity"), checked: prefs.sort === "activity", action: set("sort", "activity") },
@@ -2368,11 +2380,26 @@ function threadSummaryEl(room, ev) {
 
 const mentionCache = new WeakMap();
 /** Whole-room mention (@room) that the sender is allowed to make, according to the room's current setting. */
+/**
+ * May this user notify the whole room (@room)? Computed as the Matrix specification says (creators of version 12 rooms,
+ * room without power levels event…); the SDK's answer is kept when it allows it, so that pticha never forbids what
+ * the server accepts. Returns the details for the diagnostic.
+ */
+function notifyRights(room, userId) {
+  const create = room.currentState.getStateEvents("m.room.create", "");
+  const cc = create?.getContent() || {};
+  const pl = room.currentState.getStateEvents("m.room.power_levels", "")?.getContent() || null;
+  const r = roomNotifyRights({ userId, roomVersion: cc.room_version || (create ? "1" : null), createSender: create?.getSender(),
+    additionalCreators: cc.additional_creators, powerLevels: pl });
+  const sdk = room.currentState.mayTriggerNotifOfType("room", userId);
+  return { ...r, sdk, allowed: r.allowed || sdk, roomVersion: cc.room_version || (create ? "1" : T("unknown")), createKnown: !!create,
+    member: room.getMember(userId)?.membership || null, sdkLevel: room.getMember(userId)?.powerLevel ?? null, pl };
+}
 function isAllowedRoomMention(ev) {
   const c = ev.getContent();
   const room = client.getRoom(ev.getRoomId());
   const asked = c["m.mentions"] ? c["m.mentions"].room === true : /(^|\s)@room\b/.test(c.body || "");
-  return asked && !!room?.currentState.mayTriggerNotifOfType("room", ev.getSender());
+  return asked && !!room && notifyRights(room, ev.getSender()).allowed;
 }
 function isMention(ev) {
   if (ev.getSender() === me) return false;
@@ -2990,8 +3017,10 @@ class Composer {
     this.updateSend();
     this.autocomplete();
     const v = this.ta.value;
-    this.hint.textContent = insideOpenFence(v.slice(0, this.ta.selectionStart)) ? T("Code block: Shift+Enter for a new line; Enter sends (the block is closed automatically)")
-      : this.roomMentionDenied(v) ? T("You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone.") : "";
+    if (insideOpenFence(v.slice(0, this.ta.selectionStart))) this.hint.textContent = T("Code block: Shift+Enter for a new line; Enter sends (the block is closed automatically)");
+    else if (this.roomMentionDenied(v)) this.hint.replaceChildren(T("You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone."), " ",
+      el("button", { type: "button", class: "btn-link", onmousedown: (e) => e.preventDefault(), onclick: () => roomNotifyDiagnostic(this.room, this.me) }, T("Why?")));
+    else this.hint.textContent = "";
     if (this.threadId || !v) return;
     if (!this.typingTimer) roomClient(this.room).sendTyping(this.roomId, true, 6000).catch(() => {});
     clearTimeout(this.typingTimer);
@@ -3070,7 +3099,7 @@ class Composer {
       const members = this.room.getJoinedMembers().filter((mb) => mb.userId !== this.me && (mb.name.toLowerCase().includes(q) || mb.userId.toLowerCase().includes(q))).slice(0, 8);
       items = members.map((mb) => [el("span", { style: { display: "flex", gap: "8px", alignItems: "center", minWidth: 0 } }, userAvatar(mb.userId, 20, this.room), el("b", {}, mb.name), el("small", { style: { color: "var(--text-muted)" } }, mb.userId)),
         () => { this.replaceToken(pos, m[2].length + 1, "@" + mb.name + " "); this.mentions.set("@" + mb.name, mb.userId); }]);
-      if (this.room.currentState.mayTriggerNotifOfType("room", this.me)) items.push(...special.map(([k, d]) => [el("span", {}, el("b", {}, "@" + k), " ", el("small", { style: { color: "var(--text-muted)" } }, d)), () => this.replaceToken(pos, m[2].length + 1, "@" + k + " ")]));
+      if (notifyRights(this.room, this.me).allowed) items.push(...special.map(([k, d]) => [el("span", {}, el("b", {}, "@" + k), " ", el("small", { style: { color: "var(--text-muted)" } }, d)), () => this.replaceToken(pos, m[2].length + 1, "@" + k + " ")]));
     } else if ((m = before.match(/(^|\s):([a-z0-9_+-]*)$/i))) {
       // Emoji list as soon as ":" is typed (recent then common), filtered while typing
       const q = m[2].toLowerCase();
@@ -3109,7 +3138,7 @@ class Composer {
   }
   /** The text mentions the whole room, but this user may not notify it (the server would ignore it silently). */
   roomMentionDenied(text) {
-    return prepareOutgoing(text, new Map()).roomMention && !this.room.currentState.mayTriggerNotifOfType("room", this.me);
+    return prepareOutgoing(text, new Map()).roomMention && !notifyRights(this.room, this.me).allowed;
   }
   /** The message being edited: always the original message (an edit of an edit is not valid in Matrix). */
   editedOriginal() {
@@ -3719,6 +3748,7 @@ $("#tb-more").addEventListener("click", (e) => {
     !isDM(room) ? { icon: "user", label: T("Invite users"), action: inviteModal } : null,
     room.currentState.maySendStateEvent("m.room.name", me) && !isDM(room) ? { icon: "edit", label: T("Edit room"), action: editRoomModal } : null,
     { icon: "download", label: T("Export the conversation…"), action: () => exportModal(room) },
+    !isDM(room) ? { icon: "bell", label: T("Who can notify the whole room…"), action: () => roomNotifyDiagnostic(room, roomClient(room).getUserId()) } : null,
     "-",
     { icon: "door", label: T("Leave"), danger: true, action: () => leaveRoom(room) },
   ], { alignRight: true });
@@ -4143,6 +4173,48 @@ async function createRoomModal() {
     wait();
   } catch (e) { toast(e.data?.error || e.message, true); }
 }
+
+/** Why @room is allowed or not here: account, levels and where they come from, who can change it; copiable for support. */
+function roomNotifyDiagnostic(room, userId) {
+  const d = notifyRights(room, userId);
+  const lvl = (n) => (n === Infinity ? T("unlimited (room creator)") : String(n));
+  const levelFrom = { creator: T("creator of a version {0} room: no limit", d.roomVersion), users: T("set for you in the room"),
+    users_default: T("level of every member of the room"), default: T("Matrix default: 0"), "no-power-levels": T("the room has no permissions setting: creator 100, others 0") }[d.levelFrom];
+  const requiredFrom = d.requiredFrom === "room" ? T("set in the room") : T("Matrix default, not set in the room");
+  // who can change the setting: level needed to change the permissions of the room
+  const changeLevel = d.pl?.events?.["m.room.power_levels"] ?? d.pl?.state_default ?? 50;
+  const admins = room.getJoinedMembers().filter((m) => notifyRightsLevel(room, m.userId) >= changeLevel).map((m) => `${m.name} (${m.userId})`);
+  const rows = [
+    [T("Account"), userId],
+    [T("Room"), `${roomName(room)} (${room.roomId})`],
+    [T("Room version"), d.roomVersion + (d.createKnown ? "" : " — " + T("creation event not loaded"))],
+    [T("Your level"), `${lvl(d.level)} — ${levelFrom}`],
+    [T("Level needed for @room"), `${d.required} — ${requiredFrom}`],
+    [T("Matrix library's answer"), (d.sdk ? T("allowed") : T("refused")) + (d.sdkLevel !== null ? ` (${T("level")} ${lvl(d.sdkLevel)})` : "") + (d.member ? "" : " — " + T("your membership is not loaded"))],
+    [T("Result"), d.allowed ? T("allowed") : T("refused")],
+    [T("Who can change it"), admins.length ? admins.join(", ") : T("nobody among the members loaded")],
+  ];
+  const canFix = !d.allowed && room.currentState.maySendStateEvent("m.room.power_levels", userId);
+  const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+  modal(T("Who can notify the whole room"), [
+    el("table", { class: "diag" }, rows.map(([k, v]) => el("tr", {}, el("th", {}, k), el("td", {}, v)))),
+    el("p", { class: "hint" }, d.allowed ? T("You may use @room, @all and @here here.")
+      : canFix ? T("You can allow every member to notify the whole room.")
+        : T("Ask one of the people above to change “Who can notify the whole room” in Edit room.")),
+  ], [
+    [T("Copy the diagnostic"), "secondary", () => { navigator.clipboard.writeText(text); toast(T("Diagnostic copied"), "ok"); return KEEP; }],
+    canFix ? [T("Allow everyone"), "primary", async () => {
+      try {
+        const fresh = room.currentState.getStateEvents("m.room.power_levels", "")?.getContent() || {};
+        await roomClient(room).sendStateEvent(room.roomId, "m.room.power_levels", { ...fresh, notifications: { ...(fresh.notifications || {}), room: 0 } }, "");
+        toast(T("Everyone can now notify the whole room."), "ok");
+      } catch (e) { toast(e.data?.error || e.message, true); }
+    }] : null,
+    [T("Close"), "primary", null],
+  ].filter(Boolean));
+  dbg.log("info", "rights", text.replace(/\n/g, " | "));
+}
+const notifyRightsLevel = (room, userId) => notifyRights(room, userId).level;
 
 async function editRoomModal() {
   const room = client.getRoom(currentRoomId);
@@ -4569,6 +4641,7 @@ async function prefsModal() {
       T("pticha shows its own notification, bottom right, to reply or mark as read without opening pticha. It does not follow the system's do-not-disturb mode (pticha's \"Busy\" status and quiet hours apply).")),
     row("sound", T("Notification sound"), T("Play a sound when a message arrives.")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),
+    row("spacesBar", T("Spaces bar"), T("Bar of spaces on the left of the conversation list. Hidden: every conversation is shown."), () => renderRoomList()),
     row("updateCheck", T("Tell me when a new version is available"), T("pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself."), checkUpdate),
     row("showJoinLeave", T("Join and leave messages"), T("Show “joined / left the room”.")),
     accessibilitySection(),

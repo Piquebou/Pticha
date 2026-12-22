@@ -164,6 +164,43 @@ describe("editing a message several times", () => {
   });
 });
 
+describe("@room: rights and diagnostic", () => {
+  it("member without the right: \"Why?\" explains the levels and who can change them", async () => {
+    await roomItem(s.page, `team-${fx().run}`).click();
+    await s.page.fill(composer, "@room meeting in 5 minutes");
+    await s.page.locator("#composer-area .composer-hint >> text=Why?").click();
+    const table = s.page.locator(".modal .diag");
+    await table.waitFor();
+    const text = await table.textContent();
+    expect(text).toContain(fx().users.alice.userId);
+    expect(text).toMatch(/Your level\s*0/);
+    expect(text).toMatch(/Level needed for @room\s*50 — Matrix default/);
+    expect(text).toContain(fx().users.bob.userId);                     // who can change it: the room's creator
+    expect(await s.page.locator(".modal footer >> text=Allow everyone").count()).toBe(0);
+    await s.page.click('.modal footer button:has-text("Close")');
+    await s.page.fill(composer, "");
+  });
+  it("creator of a version 12 room: @room allowed even with a required level of 100", async () => {
+    const name = `v12-${fx().run}`;
+    const r = await fetch(`${fx().hs}/_matrix/client/v3/createRoom`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + fx().users.alice.token },
+      body: JSON.stringify({ name, preset: "private_chat", power_level_content_override: { notifications: { room: 100 } } }) });
+    const roomId = (await r.json()).room_id;
+    const create = await (await fetch(`${fx().hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state/m.room.create/`, { headers: { Authorization: "Bearer " + fx().users.alice.token } })).json();
+    await roomItem(s.page, name).click({ timeout: 20000 });
+    await s.page.fill(composer, "@room hello");
+    await s.page.waitForTimeout(300);
+    const hint = await s.page.textContent("#composer-area .composer-hint");
+    if (+create.room_version >= 12) expect(hint).not.toContain("not allowed");                    // creators have no limit
+    await s.page.click("#tb-more");
+    await s.page.click("#ctxmenu >> text=Who can notify the whole room…");
+    const text = await s.page.locator(".modal .diag").textContent();
+    expect(text).toMatch(/Level needed for @room\s*100 — set in the room/);
+    if (+create.room_version >= 12) expect(text).toContain("unlimited (room creator)");
+    await s.page.click('.modal footer button:has-text("Close")');
+    await s.page.fill(composer, "");
+  });
+});
+
 describe("search in every room", () => {
   it("finds an image by its file name, and never lists a room topic as an empty message", async () => {
     const { bob } = fx().users, word = "zz" + fx().run.slice(-6);

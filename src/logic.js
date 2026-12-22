@@ -104,3 +104,26 @@ export function isDirectMention(content, userId, displayName) {
   const name = String(displayName || "").trim();
   return name.length > 1 && new RegExp(`(^|[^\\p{L}\\p{N}_])${escRe(name)}($|[^\\p{L}\\p{N}_])`, "iu").test(body);
 }
+
+/** Room versions where the creators have an unlimited power level and are not listed in m.room.power_levels ("Hydra"). */
+export const isHydraVersion = (v) => v === "org.matrix.hydra.11" || (/^\d+$/.test(String(v)) && +v >= 12);
+
+/**
+ * Who may notify the whole room (@room), computed as the Matrix specification says, independently of the SDK:
+ * - room version 12 and later: the creators (sender of m.room.create and its additional_creators) have no limit;
+ * - no m.room.power_levels event: the creator has 100, everyone else 0;
+ * - otherwise: users[userId], or users_default, or 0; required level: notifications.room, or 50.
+ * Returns { level, required, allowed, levelFrom, requiredFrom } ("creator" | "users" | "users_default" | "none" | "default"…).
+ */
+export function roomNotifyRights({ userId, roomVersion, createSender, additionalCreators = [], powerLevels = null }) {
+  const creators = new Set([createSender, ...(Array.isArray(additionalCreators) ? additionalCreators : [])].filter(Boolean));
+  let level, levelFrom;
+  if (isHydraVersion(roomVersion) && creators.has(userId)) { level = Infinity; levelFrom = "creator"; }
+  else if (!powerLevels) { level = userId === createSender ? 100 : 0; levelFrom = "no-power-levels"; }
+  else if (Number.isInteger(powerLevels.users?.[userId])) { level = powerLevels.users[userId]; levelFrom = "users"; }
+  else if (Number.isInteger(powerLevels.users_default)) { level = powerLevels.users_default; levelFrom = "users_default"; }
+  else { level = 0; levelFrom = "default"; }
+  const set = Number.isInteger(powerLevels?.notifications?.room);
+  const required = set ? powerLevels.notifications.room : 50;
+  return { level, required, allowed: level >= required, levelFrom, requiredFrom: set ? "room" : "default" };
+}

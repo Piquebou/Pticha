@@ -142,3 +142,33 @@ describe("isDirectMention", () => {
     expect(d({ body: "x" }, "")).toBe(false);
   });
 });
+
+import { roomNotifyRights, isHydraVersion } from "../../src/logic.js";
+describe("roomNotifyRights (who may use @room)", () => {
+  const pl = (extra) => ({ users: { "@admin:x": 100 }, users_default: 0, ...extra });
+  it("level from the users list, otherwise users_default; required: notifications.room or 50", () => {
+    expect(roomNotifyRights({ userId: "@admin:x", roomVersion: "10", createSender: "@admin:x", powerLevels: pl() })).toMatchObject({ level: 100, required: 50, allowed: true, levelFrom: "users", requiredFrom: "default" });
+    expect(roomNotifyRights({ userId: "@bob:x", roomVersion: "10", createSender: "@admin:x", powerLevels: pl() })).toMatchObject({ level: 0, allowed: false, levelFrom: "users_default" });
+    expect(roomNotifyRights({ userId: "@bob:x", roomVersion: "10", createSender: "@admin:x", powerLevels: pl({ notifications: { room: 0 } }) })).toMatchObject({ allowed: true, requiredFrom: "room" });
+  });
+  it("room version 12: the creators have no limit even if they are not listed", () => {
+    for (const v of ["12", "org.matrix.hydra.11"]) {
+      const r = roomNotifyRights({ userId: "@me:x", roomVersion: v, createSender: "@me:x", powerLevels: pl({ notifications: { room: 100 } }) });
+      expect(r).toMatchObject({ level: Infinity, allowed: true, levelFrom: "creator" });
+    }
+    expect(roomNotifyRights({ userId: "@co:x", roomVersion: "12", createSender: "@me:x", additionalCreators: ["@co:x"], powerLevels: pl() }).allowed).toBe(true);
+    // before version 12, the creator is not special when the power levels exist
+    expect(roomNotifyRights({ userId: "@me:x", roomVersion: "11", createSender: "@me:x", powerLevels: pl() }).allowed).toBe(false);
+  });
+  it("no power levels event: the creator has 100, the others 0", () => {
+    expect(roomNotifyRights({ userId: "@me:x", roomVersion: "10", createSender: "@me:x" })).toMatchObject({ level: 100, allowed: true, levelFrom: "no-power-levels" });
+    expect(roomNotifyRights({ userId: "@bob:x", roomVersion: "10", createSender: "@me:x" }).allowed).toBe(false);
+  });
+  it("room versions with unlimited creators", () => {
+    expect(isHydraVersion("12")).toBe(true);
+    expect(isHydraVersion("13")).toBe(true);
+    expect(isHydraVersion("11")).toBe(false);
+    expect(isHydraVersion("1")).toBe(false);
+    expect(isHydraVersion(undefined)).toBe(false);
+  });
+});

@@ -106,5 +106,16 @@ describe("spaces", () => {
     await expect.poll(listText, { timeout: 20000 }).not.toContain(`outside-${fx().run}`);
     expect(await listText()).toContain(room);
   });
+  it("the spaces bar can be hidden (Display menu): every conversation is then shown", async () => {
+    await spaceBtn(`Company ${fx().run}`).click();
+    await expect.poll(listText).not.toContain(`outside-${fx().run}`);
+    await s.page.click("#nb-display");
+    await s.page.click("#ctxmenu >> text=Spaces bar");
+    await expect.poll(() => s.page.locator("#space-bar.hidden").count()).toBe(1);
+    await expect.poll(listText).toContain(`outside-${fx().run}`);
+    await s.page.click("#nb-display");
+    await s.page.click("#ctxmenu >> text=Spaces bar");
+    await expect.poll(() => s.page.locator("#space-bar:not(.hidden)").count()).toBe(1);
+  });
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });
