@@ -196,6 +196,12 @@ pticha-<version>-setup.exe /silent
 "%LOCALAPPDATA%\Programs\pticha\Uninstall pticha.exe" /silent
 ```
 
+**Turning off the new version notice for the whole fleet** (when the deployment tool installs the updates): Windows
+registry value `HKLM\SOFTWARE\Policies\pticha`, `UpdateCheck` (DWORD) = `0`
+(`reg add "HKLM\SOFTWARE\Policies\pticha" /v UpdateCheck /t REG_DWORD /d 0 /f`); macOS and Linux:
+`{"updateCheck": false}` in `/Library/Application Support/pticha/policies.json` or `/etc/pticha/policies.json`; any system:
+environment variable `pticha_update_check=0`. GitHub is then never contacted and the option is greyed out.
+
 The files are not signed with a publisher certificate:
 - **Windows**: SmartScreen may show a warning → *More info* → *Run anyway*.
 - **macOS**: on first launch, right-click the application → *Open*. If macOS says the application is

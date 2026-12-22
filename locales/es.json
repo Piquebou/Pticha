@@ -1207,5 +1207,6 @@
     "other": "No se pudieron enviar {0} archivos"
   },
   "Turn emoticons into emojis": "Convertir los emoticonos en emojis",
-  ":) becomes 🙂, ;) 😉, :D 😀, <3 ❤️… when the message is sent (not in code).": ":) se convierte en 🙂, ;) 😉, :D 😀, <3 ❤️… al enviar el mensaje (no en el código)."
+  ":) becomes 🙂, ;) 😉, :D 😀, <3 ❤️… when the message is sent (not in code).": ":) se convierte en 🙂, ;) 😉, :D 😀, <3 ❤️… al enviar el mensaje (no en el código).",
+  "Turned off by your administrator.": "Desactivado por su administrador."
 }

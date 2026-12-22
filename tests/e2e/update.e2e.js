@@ -45,3 +45,29 @@ describe("new version notice", () => {
   });
   it("no JavaScript error", () => { expect(s.errors).toEqual([]); });
 });
+
+describe("new version notice turned off by the administrator (policy)", () => {
+  let p;
+  beforeAll(async () => {
+    p = await launch({ env: { pticha_update_check: "0" } });
+    // every request of the main process to GitHub is recorded
+    await p.app.evaluate(({ net }) => {
+      globalThis.__github = [];
+      const fetch0 = net.fetch.bind(net);
+      net.fetch = (url, opts) => { if (String(url).includes("api.github.com")) globalThis.__github.push(String(url)); return fetch0(url, opts); };
+    });
+    await login(p.page, fx().users.alice);
+  });
+  afterAll(async () => { await p?.close(); p?.cleanup(); });
+  it("the option is greyed out, the notice never shows and GitHub is not contacted", async () => {
+    await p.page.click("#nb-prefs");
+    const row = p.page.locator(".modal label.toggle-row", { hasText: "Tell me when a new version is available" });
+    expect(await row.textContent()).toContain("Turned off by your administrator.");
+    expect(await row.locator("input").isDisabled()).toBe(true);
+    await p.page.click('.modal footer button:has-text("Close")');
+    await p.page.waitForTimeout(22000);                                   // the first check happens 20 s after start-up
+    expect(await p.page.locator("#update-note.hidden").count()).toBe(1);
+    expect(await p.app.evaluate(() => globalThis.__github)).toEqual([]);
+    expect(p.errors).toEqual([]);
+  });
+});

@@ -558,9 +558,13 @@ window.desktop?.appVersion?.().then((v) => { appVersion = String(v || ""); rende
 
 // New version: notice at the bottom of the list, with a link to the release page (nothing is installed by itself).
 // "Later" hides it until the next version.
+// Policies of the administrator (fleet deployment): e.g. new version notice turned off for everybody
+let adminPolicies = {};
+const policiesLoaded = (window.desktop?.policies?.() || Promise.resolve({})).then((p) => { adminPolicies = p || {}; }).catch(() => {});
 async function checkUpdate() {
   const box = $("#update-note");
-  if (!prefs.updateCheck || !window.desktop?.checkUpdate) return box.classList.add("hidden");
+  await policiesLoaded;
+  if (!prefs.updateCheck || adminPolicies.updateCheck === false || !window.desktop?.checkUpdate) return box.classList.add("hidden");
   const r = await window.desktop.checkUpdate().catch(() => null);
   if (!r?.version || localStorage.getItem("pticha.updateDismissed") === r.version) return box.classList.add("hidden");
   box.replaceChildren(el("span", { class: "un-text" }, T("pticha {0} is available", r.version)),
@@ -4713,7 +4717,10 @@ async function prefsModal() {
     row("emoticons", T("Turn emoticons into emojis"), T(":) becomes 🙂, ;) 😉, :D 😀, <3 ❤️… when the message is sent (not in code).")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),
     row("spacesBar", T("Spaces bar"), T("Bar of spaces on the left of the conversation list. Hidden: every conversation is shown."), () => renderRoomList()),
-    row("updateCheck", T("Tell me when a new version is available"), T("pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself."), checkUpdate),
+    adminPolicies.updateCheck === false
+      ? el("label", { class: "toggle-row disabled", style: { marginTop: 0 } }, el("div", {}, T("Tell me when a new version is available"), el("small", {}, T("Turned off by your administrator."))),
+        el("input", { type: "checkbox", disabled: true, checked: false }))
+      : row("updateCheck", T("Tell me when a new version is available"), T("pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself."), checkUpdate),
     row("showJoinLeave", T("Join and leave messages"), T("Show “joined / left the room”.")),
     accessibilitySection(),
     quietHoursSection(),

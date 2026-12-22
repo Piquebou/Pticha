@@ -193,3 +193,30 @@ describe("microphone (voice messages)", () => {
     expect(u.isAudioOnlyRequest("geolocation", { mediaTypes: ["audio"] })).toBe(false);
   });
 });
+
+describe("administrator policies", () => {
+  it("environment variable, on every system", () => {
+    expect(u.readPolicies({ platform: "linux", env: { pticha_update_check: "0" } })).toEqual({ updateCheck: false });
+    expect(u.readPolicies({ platform: "darwin", env: { pticha_update_check: "false" } })).toEqual({ updateCheck: false });
+    expect(u.readPolicies({ platform: "linux", env: { pticha_update_check: "1" } })).toEqual({});
+    expect(u.readPolicies({ platform: "linux", env: {} })).toEqual({});
+  });
+  it("Windows: registry value UpdateCheck = 0 under HKLM\\SOFTWARE\\Policies\\pticha", () => {
+    const asked = [];
+    const reg = (out) => (key, value) => { asked.push([key, value]); return out; };
+    expect(u.readPolicies({ platform: "win32", regQuery: reg("\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\pticha\r\n    UpdateCheck    REG_DWORD    0x0\r\n") })).toEqual({ updateCheck: false });
+    expect(asked[0]).toEqual(["HKLM\\SOFTWARE\\Policies\\pticha", "UpdateCheck"]);
+    expect(u.readPolicies({ platform: "win32", regQuery: reg("    UpdateCheck    REG_DWORD    0x1") })).toEqual({});
+    expect(u.readPolicies({ platform: "win32", regQuery: reg("    UpdateCheck    REG_SZ    false") })).toEqual({ updateCheck: false });
+    expect(u.readPolicies({ platform: "win32", regQuery: () => { throw new Error("not found"); } })).toEqual({});
+  });
+  it("macOS and Linux: policy file", () => {
+    const files = { "/etc/pticha/policies.json": '{"updateCheck": false}', "/Library/Application Support/pticha/policies.json": '{"updateCheck": 0}' };
+    const readFile = (p) => files[p] ?? null;
+    expect(u.readPolicies({ platform: "linux", readFile })).toEqual({ updateCheck: false });
+    expect(u.readPolicies({ platform: "darwin", readFile })).toEqual({ updateCheck: false });
+    expect(u.readPolicies({ platform: "linux", readFile: () => '{"updateCheck": true}' })).toEqual({});
+    expect(u.readPolicies({ platform: "linux", readFile: () => "not json" })).toEqual({});
+    expect(u.policyFile("win32")).toBeNull();
+  });
+});

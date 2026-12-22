@@ -145,4 +145,31 @@ function newerRelease(release, current) {
   return { version, url };
 }
 
-module.exports = { isAudioOnlyRequest, isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };
+// ----- Administrator policies (fleet deployment) -----
+/** Where the policies are read: Windows registry key (as Group Policy), JSON file on macOS and Linux. */
+const POLICY_REG_KEY = "HKLM\\SOFTWARE\\Policies\\pticha";
+const policyFile = (platform) => (platform === "darwin" ? "/Library/Application Support/pticha/policies.json" : platform === "linux" ? "/etc/pticha/policies.json" : null);
+const isOff = (v) => v === false || v === 0 || /^(0|false|no|off)$/i.test(String(v ?? "").trim());
+/**
+ * Policies set by an administrator, from the environment variable, the registry (Windows) or the policy file:
+ * { updateCheck: false } when the new version notice is turned off, {} otherwise. Unreadable sources are ignored.
+ * regQuery(key, value) → output of "reg query", readFile(path) → text.
+ */
+function readPolicies({ platform, env = {}, regQuery = () => "", readFile = () => null }) {
+  const out = {};
+  if (env.pticha_update_check !== undefined && isOff(env.pticha_update_check)) out.updateCheck = false;
+  if (platform === "win32") {
+    let txt = "";
+    try { txt = String(regQuery(POLICY_REG_KEY, "UpdateCheck") || ""); } catch {}
+    const m = /UpdateCheck\s+REG_(?:DWORD|SZ)\s+(\S+)/i.exec(txt);
+    if (m && isOff(/^0x/i.test(m[1]) ? parseInt(m[1], 16) : m[1])) out.updateCheck = false;
+  } else if (policyFile(platform)) {
+    try {
+      const j = JSON.parse(readFile(policyFile(platform)) || "null");
+      if (j && typeof j === "object" && "updateCheck" in j && isOff(j.updateCheck)) out.updateCheck = false;
+    } catch {}
+  }
+  return out;
+}
+
+module.exports = { readPolicies, POLICY_REG_KEY, policyFile, isAudioOnlyRequest, isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };

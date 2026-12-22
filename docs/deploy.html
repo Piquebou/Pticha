@@ -45,6 +45,27 @@
 <p>Linux: the <code>.deb</code> and <code>.rpm</code> packages install with <code>apt install ./pticha-…deb</code> or
   <code>dnf install ./pticha-…rpm</code>, and can be served from your own repository.</p>
 
+<h2 id="policies">Policies for the whole fleet</h2>
+<p>Settings imposed by the administrator, read by pticha at start-up. Users see the option greyed out, with
+  “Turned off by your administrator”.</p>
+<h3>New version notice</h3>
+<p>By default, pticha reads the number of the latest release on GitHub and shows a notice when a new version is out
+  (nothing is downloaded or installed by itself). When your deployment tool installs the updates, turn it off: GitHub is
+  then never contacted.</p>
+<table>
+  <tr><th>System</th><th>Setting</th></tr>
+  <tr><td>Windows</td><td>Registry value <code>HKLM\SOFTWARE\Policies\pticha</code>, <code>UpdateCheck</code> (DWORD) = <code>0</code></td></tr>
+  <tr><td>macOS</td><td>File <code>/Library/Application Support/pticha/policies.json</code></td></tr>
+  <tr><td>Linux</td><td>File <code>/etc/pticha/policies.json</code></td></tr>
+  <tr><td>Any system</td><td>Environment variable <code>pticha_update_check=0</code></td></tr>
+</table>
+<pre><code>:: Windows: in the deployment script, or through a Group Policy (registry preference)
+reg add "HKLM\SOFTWARE\Policies\pticha" /v UpdateCheck /t REG_DWORD /d 0 /f
+
+# macOS / Linux (as root)
+mkdir -p /etc/pticha &amp;&amp; echo '{"updateCheck": false}' &gt; /etc/pticha/policies.json
+mkdir -p "/Library/Application Support/pticha" &amp;&amp; echo '{"updateCheck": false}' &gt; "/Library/Application Support/pticha/policies.json"</code></pre>
+
 <h2 id="server">Server side</h2>
 <ul>
   <li><strong>Single sign-on</strong>: native Matrix OIDC (Matrix Authentication Service) or Synapse <code>oidc_providers</code> with

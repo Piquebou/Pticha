@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const path = require("path");
 const http = require("http");
 const { pathToFileURL } = require("url");
-const { isAudioOnlyRequest, newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
+const { readPolicies, isAudioOnlyRequest, newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
 
 // Privileged "app://" scheme: allows fetch() of the encryption WASM and persistent IndexedDB
 protocol.registerSchemesAsPrivileged([
@@ -332,7 +332,13 @@ app.whenReady().then(() => {
   handle("mic-arm", () => { micArmedUntil = Date.now() + 10000; return true; });
   // New version: the latest release number is read on GitHub (nothing is downloaded or installed);
   // the window shows a notice with a link to the release page.
+  // Administrator policies (registry on Windows, policy file on macOS / Linux, environment variable), read at start-up
+  const policies = readPolicies({ platform: process.platform, env: process.env,
+    regQuery: (key, value) => require("child_process").execFileSync("reg", ["query", key, "/v", value], { encoding: "utf8", windowsHide: true, timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }),
+    readFile: (p) => fs.readFileSync(p, "utf8") });
+  handle("policies", () => policies);
   handle("check-update", async () => {
+    if (policies.updateCheck === false) return null;               // turned off by the administrator: GitHub is not contacted
     try {
       const r = await net.fetch("https://api.github.com/repos/Piquebou/Pticha/releases/latest",
         { headers: { Accept: "application/vnd.github+json", "User-Agent": "pticha" }, cache: "no-store" });

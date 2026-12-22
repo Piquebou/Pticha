@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("desktop", {
   setTheme: (mode) => ipcRenderer.send("set-theme", mode),
   appVersion: () => ipcRenderer.invoke("app-version"),
   checkUpdate: () => ipcRenderer.invoke("check-update"),
+  policies: () => ipcRenderer.invoke("policies"),
   armMicrophone: () => ipcRenderer.invoke("mic-arm"),
   setLanguage: (lang) => ipcRenderer.send("set-language", ["fr", "es", "de", "it", "pt"].includes(lang) ? lang : "en"),
   setZoom: (factor) => { const f = Number(factor); if (f >= 0.5 && f <= 2) webFrame.setZoomFactor(f); },

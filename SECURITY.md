@@ -27,7 +27,8 @@ Include the pticha version, the operating system and, if possible, the steps to 
   this data stays in memory and is never written in clear
 - **New version notice**: pticha reads the number of the latest release from the GitHub API (no account, no
   personal data); the notice only opens the release page in the browser, nothing is downloaded or run by itself.
-  Can be turned off in *Preferences*
+  Can be turned off in *Preferences*, or for every user by the administrator (registry, policy file or environment
+  variable: see the README), GitHub then never being contacted
 - **Search**: encrypted rooms are searched on the device only, in memory (nothing is sent to the server or written to disk)
 - Matrix **end-to-end encryption**; warning before forwarding an encrypted message to an unencrypted room
 - **Build**: locked dependencies (`package-lock.json`), GitHub Actions pinned to an exact commit

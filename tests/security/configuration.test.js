@@ -49,7 +49,7 @@ describe("Electron window", () => {
   it("the API exposed to the interface is limited to the expected list", () => {
     const exposed = preload.slice(preload.indexOf("exposeInMainWorld"));
     const keys = [...exposed.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
-    expect(keys).toEqual(["appVersion", "armMicrophone", "checkUpdate", "focus", "getAutostart", "localKey", "loopbackCancel", "loopbackStart", "loopbackWait", "notify", "onFlush", "onNotificationClick", "onNotificationRead", "onNotificationReply", "openExternal", "platform", "setAutostart", "setCloseToTray", "setLanguage", "setTheme", "setUnread", "setZoom"]);
+    expect(keys).toEqual(["appVersion", "armMicrophone", "checkUpdate", "focus", "getAutostart", "localKey", "loopbackCancel", "loopbackStart", "loopbackWait", "notify", "onFlush", "onNotificationClick", "onNotificationRead", "onNotificationReply", "openExternal", "platform", "policies", "setAutostart", "setCloseToTray", "setLanguage", "setTheme", "setUnread", "setZoom"]);
     // setZoom: bounded zoom factor (0.5 to 2), no other action possible
     expect(preload).toMatch(/setZoom: \(factor\) => \{ const f = Number\(factor\); if \(f >= 0\.5 && f <= 2\) webFrame\.setZoomFactor\(f\); \}/);
     // setCloseToTray: only a boolean is sent (also validated in the main process)
