@@ -128,6 +128,7 @@
     "dompurify": "^3.5.0",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
+    "emojibase-data": "^18.0.0",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.8",
     "happy-dom": "^21.0.4",

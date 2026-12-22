@@ -12,7 +12,27 @@ export function isInsecureServer(hs) {
  * - known `:code:` → emoji
  * - `@all`, `@here` (team messaging habits) and `@room` → whole-room mention (`@room`)
  */
-export function prepareOutgoing(text, shortcodes) {
+// Text emoticons converted into emojis when a message is sent (":)" → 🙂), as in other team messaging apps
+export const EMOTICONS = {
+  ":-)": "\u{1F642}", ":)": "\u{1F642}", "=)": "\u{1F642}", ":-(": "\u{1F641}", ":(": "\u{1F641}", ";-)": "\u{1F609}", ";)": "\u{1F609}",
+  ":-D": "\u{1F600}", ":D": "\u{1F600}", "=D": "\u{1F600}", "xD": "\u{1F606}", "XD": "\u{1F606}",
+  ":-P": "\u{1F61B}", ":P": "\u{1F61B}", ":-p": "\u{1F61B}", ":p": "\u{1F61B}", ";-P": "\u{1F61C}", ";P": "\u{1F61C}", ";p": "\u{1F61C}",
+  ":-O": "\u{1F62E}", ":O": "\u{1F62E}", ":-o": "\u{1F62E}", ":o": "\u{1F62E}", ":'(": "\u{1F622}", ":-|": "\u{1F610}", ":|": "\u{1F610}",
+  ":-/": "\u{1F615}", ":/": "\u{1F615}", ":-*": "\u{1F618}", ":*": "\u{1F618}", "<3": "\u2764\ufe0f", "</3": "\u{1F494}",
+  "8-)": "\u{1F60E}", "B-)": "\u{1F60E}", "^^": "\u{1F60A}", "^_^": "\u{1F60A}", ">:(": "\u{1F620}", "-_-": "\u{1F611}",
+};
+const escRx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const EMOTICON_RE = new RegExp(`(^|\\s)(${Object.keys(EMOTICONS).sort((a, b) => b.length - a.length).map(escRx).join("|")})(?=$|\\s|[.,!?;:](?:\\s|$))`, "g");
+/**
+ * Replaces the emoticons written alone (between spaces, at the start or the end, or before a final punctuation mark);
+ * nothing inside code (`…` and ``` blocks), addresses or times ("12:30", "http://").
+ */
+export function replaceEmoticons(text) {
+  return String(text).split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part.replace(EMOTICON_RE, (_, before, e) => before + EMOTICONS[e]))).join("");
+}
+
+export function prepareOutgoing(text, shortcodes, { emoticons = false } = {}) {
+  if (emoticons) text = replaceEmoticons(text);
   text = text.replace(/:([a-z0-9_+-]+):/gi, (all, k) => shortcodes.get(k.toLowerCase()) || all);
   let roomMention = false;
   text = text.replace(/(^|\s)@(all|here|room)\b/g, (_, s) => { roomMention = true; return s + "@room"; });

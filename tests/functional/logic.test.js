@@ -172,3 +172,23 @@ describe("roomNotifyRights (who may use @room)", () => {
     expect(isHydraVersion(undefined)).toBe(false);
   });
 });
+
+import { replaceEmoticons, EMOTICONS } from "../../src/logic.js";
+describe("emoticons turned into emojis", () => {
+  it("emoticons written alone", () => {
+    expect(replaceEmoticons(":) thanks ;) :D")).toBe("\u{1F642} thanks \u{1F609} \u{1F600}");
+    expect(replaceEmoticons("ok :-( and :P <3")).toBe("ok \u{1F641} and \u{1F61B} \u2764\ufe0f");
+    expect(replaceEmoticons("see you :)!")).toBe("see you \u{1F642}!");                         // before a final punctuation mark
+    expect(replaceEmoticons("line one :)\nline two ^^")).toBe("line one \u{1F642}\nline two \u{1F60A}");
+    expect(replaceEmoticons(">:( -_- </3")).toBe("\u{1F620} \u{1F611} \u{1F494}");
+  });
+  it("nothing inside words, times, addresses, brackets or code", () => {
+    for (const t of ["meeting at 12:30", "see http://example.com/a:b", "(see above :))", "a:)b", "Note:D-day", "x:Dy",
+      "`:)` and ```\n:D\n```", "C:/Windows", "ratio 3:2", "B)"]) expect(replaceEmoticons(t), t).toBe(t);
+  });
+  it("prepareOutgoing: only when the option is on", () => {
+    expect(prepareOutgoing("hi :)", new Map()).text).toBe("hi :)");
+    expect(prepareOutgoing("hi :) :joy:", new Map([["joy", "\u{1F602}"]]), { emoticons: true }).text).toBe("hi \u{1F642} \u{1F602}");
+    expect(Object.keys(EMOTICONS).length).toBeGreaterThan(30);
+  });
+});

@@ -32,7 +32,8 @@ const result = await build({
 });
 
 // 3) Third-party licences
-const pkgs = new Set(["electron", "@matrix-org/matrix-sdk-crypto-wasm", "twemoji-colr-font"]);
+// emojibase-data: emoji list and keywords generated from it (scripts/emojis.mjs), MIT
+const pkgs = new Set(["electron", "@matrix-org/matrix-sdk-crypto-wasm", "twemoji-colr-font", "emojibase-data"]);
 for (const input of Object.keys(result.metafile.inputs)) {
   const m = input.match(/node_modules\/((?:@[^/]+\/)?[^/]+)\//);
   if (m) pkgs.add(m[1]);

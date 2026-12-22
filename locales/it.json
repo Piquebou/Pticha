@@ -1182,5 +1182,30 @@
   "You can allow every member to notify the whole room.": "Puoi consentire a tutti i membri di avvisare tutta la stanza.",
   "You may use @room, @all and @here here.": "Qui puoi usare @room, @all e @here.",
   "Your level": "Il tuo livello",
-  "your membership is not loaded": "la tua appartenenza non è caricata"
+  "your membership is not loaded": "la tua appartenenza non è caricata",
+  "Activities": "Attività",
+  "Animals and nature": "Animali e natura",
+  "Categories": "Categorie",
+  "Flags": "Bandiere",
+  "Food and drink": "Cibo e bevande",
+  "Objects": "Oggetti",
+  "People and body": "Persone e corpo",
+  "Smileys and emotions": "Faccine ed emozioni",
+  "Symbols": "Simboli",
+  "Travel and places": "Viaggi e luoghi",
+  "{0}% of the size allowed for a pack": "{0}% della dimensione consentita per un pacchetto",
+  "Every image of the folder is added; its file name becomes its short name (dancing_parrot.gif → :dancing_parrot:).": "Vengono aggiunte tutte le immagini della cartella; il nome del file diventa il nome breve (dancing_parrot.gif → :dancing_parrot:).",
+  "Import a folder": "Importa una cartella",
+  "Sending {0} / {1}…": "Invio {0} / {1}…",
+  "This pack is too big to be saved (a Matrix event is limited to 64 KB): remove images, or put them in another pack.": "Questo pacchetto è troppo grande per essere salvato (un evento Matrix è limitato a 64 KB): rimuovi delle immagini o mettile in un altro pacchetto.",
+  "{0} images": {
+    "one": "{0} immagine",
+    "other": "{0} immagini"
+  },
+  "{0} files could not be sent": {
+    "one": "Impossibile inviare {0} file",
+    "other": "Impossibile inviare {0} file"
+  },
+  "Turn emoticons into emojis": "Trasforma le emoticon in emoji",
+  ":) becomes 🙂, ;) 😉, :D 😀, <3 ❤️… when the message is sent (not in code).": ":) diventa 🙂, ;) 😉, :D 😀, <3 ❤️… all'invio del messaggio (non nel codice)."
 }

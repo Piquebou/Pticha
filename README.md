@@ -73,6 +73,8 @@ The screenshots are made in the real application with fictional data (`node scri
 ### Messages
 - Formatting: `*bold*`, `_italic_`, `~strikethrough~`, `` `code` ``, ```` ```language ```` code blocks with
   **syntax highlighting** and a "Copy" button, quotes, lists, links; formatting toolbar
+- **Every emoji** (1,870: flags, keycaps…) by category, searched in the interface language; text emoticons
+  turned into emojis when sending (`:)` → 🙂, `;)` → 😉, `:D` → 😀, can be turned off)
 - `@name` mentions (and `@all` / `@here`), `#room` links, emojis with a list as soon as `:` is typed,
   commands `/me` `/shrug` `/join` `/leave` `/topic` `/invite` `/kick` `/msg` `/nick` `/status`
 - **Threads**, quotes (replies), reactions, editing (`↑`), deletion, forwarding, pinning
@@ -80,7 +82,8 @@ The screenshots are made in the real application with fictional data (`node scri
 - **Voice messages** (microphone button): listen before sending, player with waveform and speed; same format as
   Element
 - Images (original proportions and transparency kept), videos, audio, files; drag and drop and paste;
-  **animated GIFs** and **shared GIF packs** hosted on your Matrix server (no third-party service);
+  **animated GIFs** and **shared GIF packs** hosted on your Matrix server (no third-party service; a whole folder of
+  images can be imported into a pack);
   link previews (unencrypted rooms)
 - "… is typing" indicator, desktop and sound notifications; "Busy" status: only direct messages and
   direct mentions notify

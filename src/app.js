@@ -5,12 +5,17 @@ import { CryptoEvent, VerificationPhase, VerificationRequestEvent, VerifierEvent
 import { sanitizeMessageHtml } from "./sanitize.js";
 import hljs from "highlight.js/lib/common";
 import { toHtml, isFormatted, insideOpenFence, closeOpenFence } from "./markdown.js";
-import { EMOJIS } from "./emojis.js";
+import { EMOJIS, EMOJI_GROUPS } from "./emojis.js";
+import EMOJI_FR from "../locales/emoji/fr.json";
+import EMOJI_ES from "../locales/emoji/es.json";
+import EMOJI_DE from "../locales/emoji/de.json";
+import EMOJI_IT from "../locales/emoji/it.json";
+import EMOJI_PT from "../locales/emoji/pt.json";
 import { icon, hydrateIcons } from "./icons.js";
 import { $, $$, el, esc, reconcile, toast, fmtTime, fmtDay, fmtShort, fmtAgo, fmtSize, colorFor, initials, showMenu, hideMenu, menuAt, modal, KEEP, confirmModal, closeTopModal, placeFloating, chime } from "./util.js";
 import { CONFIG } from "./config.js";
 import { INDEX_KEY, snapshotIndex, restoreIndex } from "./roomindex.js";
-import { matches, highlight, snippet, terms } from "./search.js";
+import { matches, highlight, snippet, terms, normalize as normalizeSearch } from "./search.js";
 import { STATUS_DURATIONS, statusExpiry, presenceMessage, quietHoursActive } from "./status.js";
 import { messagePresets, reminderPresets, parseLocalDateTime, dueItems, whenLabel } from "./scheduler.js";
 import { POLL_START, POLL_RESPONSE, POLL_END, isPollStart, parsePoll, buildPoll, buildResponse, buildEnd, tally, responseAnswers, MAX_ANSWERS } from "./polls.js";
@@ -18,7 +23,7 @@ import { SAVED_EVENT, normalizeSaved, isSaved, toggleSaved, removeSaved } from "
 import { SPACE_ORDER_EVENT, spaceChildren, roomsInSpace, topLevelSpaces, orderSpaces, moveSpace, normalizeSpaceOrder } from "./spaces.js";
 import { SECTIONS_EVENT, normalizeSections, sectionOf, addSection, renameSection, removeSection, moveSection, placeRoom, stepRoomInSection, orderedRooms } from "./sections.js";
 import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordFor, sealJson, openJson, importAesKey } from "./accounts.js";
-import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, roomNotifyRights, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
+import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, roomNotifyRights, EMOTICONS, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
 import { MAX_VOICE_MS, pickRecorderMime, voiceFileName, waveform, readWaveform, isVoiceMessage, audioDuration, formatDuration, voiceContent } from "./voice.js";
@@ -89,7 +94,7 @@ const isMod = (e) => (PLATFORM === "darwin" ? e.metaKey : e.ctrlKey);
 
 const DEFAULT_PREFS = {
   viewMode: "extended", showAvatars: true, sort: "activity", groupUnread: false, groupFav: true, groupType: true,
-  sendOnEnter: true, closeToTray: true, notifications: true, sound: true, urlPreviews: true, showJoinLeave: true, updateCheck: true, spacesBar: true,
+  sendOnEnter: true, closeToTray: true, notifications: true, sound: true, urlPreviews: true, showJoinLeave: true, updateCheck: true, spacesBar: true, emoticons: true,
   quietHours: { enabled: false, days: [1, 2, 3, 4, 5], start: "18:30", end: "08:30", weekend: true },
   uiScale: 100, density: "comfortable", highContrast: false, reduceMotion: false,
 };
@@ -125,6 +130,23 @@ $("#nb-kbd").textContent = MOD + "+K";
 // Emojis : index par code court
 const SHORTCODES = new Map();
 for (const [em, kw] of EMOJIS) { const k = kw.split(" ")[0]; if (!SHORTCODES.has(k)) SHORTCODES.set(k, em); }
+// Emoji search: English short names and keywords, plus the keywords of the interface language; accents ignored;
+// several words: each one must start a keyword ("drapeau fr", "red heart")
+const EMOJI_LOCAL = { fr: EMOJI_FR, es: EMOJI_ES, de: EMOJI_DE, it: EMOJI_IT, pt: EMOJI_PT }[getLanguage()] || {};
+const emojiWords = new Map(EMOJIS.map(([em, kw]) => [em, (kw + " " + (EMOJI_LOCAL[em] || "")).trim().split(" ")]));
+/** Emojis matching a search, best first: short name starting with the search, then other keywords (Unicode order). */
+function searchEmojis(query) {
+  const q = normalizeSearch(query).replace(/\u00df/g, "ss").trim();
+  const hits = EMOJIS.filter(([em]) => emojiMatches(em, query));
+  const byName = hits.filter(([, kw]) => kw.split(" ")[0].startsWith(q.replace(/\s+/g, "_")));
+  return [...byName, ...hits.filter((h) => !byName.includes(h))];
+}
+function emojiMatches(em, query) {
+  // same folding as the message search (accents, ligatures), plus German "\u00df"
+  const terms = normalizeSearch(query).replace(/\u00df/g, "ss").split(/\s+/).filter(Boolean);
+  const w = emojiWords.get(em) || [];
+  return terms.every((t) => w.some((k) => k.startsWith(t)));
+}
 
 // ======================================================================
 //  Avatars
@@ -695,7 +717,7 @@ const notifTarget = (id) => {
 };
 /** Text typed outside the composer (notification reply): same formatting as the composer (shortcodes, @room, markdown). */
 function textContent(text) {
-  const prepared = prepareOutgoing(text, SHORTCODES);
+  const prepared = prepareOutgoing(text, SHORTCODES, { emoticons: prefs.emoticons });
   const content = { msgtype: "m.text", body: prepared.text, "m.mentions": prepared.roomMention ? { room: true } : {} };
   const html = toHtml(prepared.text);
   if (isFormatted(prepared.text, html)) { content.format = "org.matrix.custom.html"; content.formatted_body = html; }
@@ -3109,10 +3131,11 @@ class Composer {
         const recent = JSON.parse(localStorage.getItem("pticha.recentEmojis") || "[]").filter((e) => byEmoji.has(e));
         list = [...new Set([...recent, ...POPULAR_EMOJIS])].slice(0, 10).map((em) => [em, byEmoji.get(em) || ""]);
       } else {
-        list = EMOJIS.filter(([, kw]) => kw.split(" ").some((k) => k.startsWith(q))).slice(0, 10);
+        list = searchEmojis(q).slice(0, 10);
       }
-      // Without a typed letter, Enter always sends the message (e.g. "Here is the list:")
-      preselect = q.length > 0;
+      // Without a typed letter, Enter always sends the message (e.g. "Here is the list:"); same after an emoticon
+      // (":D", ":P"…: Enter sends it, it becomes an emoji), the list stays available with the mouse
+      preselect = q.length > 0 && !(prefs.emoticons && EMOTICONS[":" + m[2]]);
       items = list.map(([em, kw]) => [el("span", { class: "ac-emoji" }, el("span", { class: "ac-em" }, em), el("small", {}, ":" + kw.split(" ")[0] + ":")), () => this.replaceToken(pos, m[2].length + 1, em + " ")]);
     } else if ((m = before.match(/(^|\s)#([^\s#]{1,})$/))) {
       const q = m[2].toLowerCase();
@@ -3180,7 +3203,7 @@ class Composer {
     }
     if (text.startsWith("//")) text = text.slice(1);
     // :code: → emoji; @all / @here → @room
-    const prepared = prepareOutgoing(text, SHORTCODES);
+    const prepared = prepareOutgoing(text, SHORTCODES, { emoticons: prefs.emoticons });
     text = prepared.text;
     const roomMention = prepared.roomMention;
     if (roomMention && this.roomMentionDenied(text)) toast(T("Message sent, but only moderators can notify the whole room here. A room administrator can change this in Edit room."));
@@ -3478,17 +3501,39 @@ document.addEventListener("mousedown", (e) => {
 });
 $("#lightbox").addEventListener("click", () => $("#lightbox").classList.add("hidden"));
 
+const EMOJI_GROUP_TABS = {
+  "smileys-emotion": ["😀", () => T("Smileys and emotions")], "people-body": ["👋", () => T("People and body")], "animals-nature": ["🐻", () => T("Animals and nature")],
+  "food-drink": ["🍔", () => T("Food and drink")], "travel-places": ["✈️", () => T("Travel and places")], activities: ["⚽", () => T("Activities")],
+  objects: ["💡", () => T("Objects")], symbols: ["🔣", () => T("Symbols")], flags: ["🏳️", () => T("Flags")],
+};
 function openEmojiPicker(anchor, onPick) {
   closePickers();
   const p = $("#emoji-picker");
   p.innerHTML = "";
   const grid = el("div", { class: "emoji-grid" });
-  const search = el("input", { placeholder: T("Search for an emoji (smile, heart, ok…)") });
+  const search = el("input", { placeholder: T("Search for an emoji (smile, heart, ok…)"), "aria-label": T("Search for an emoji (smile, heart, ok…)") });
+  const btn = (em, title) => el("button", { title, "aria-label": title, onclick: () => pick(em) }, em);
+  const nameOf = (kw) => ":" + kw.split(" ")[0] + ":";
+  // category bar: a click scrolls to the category
+  const tabs = el("div", { class: "emoji-tabs", role: "toolbar", "aria-label": T("Categories") },
+    EMOJI_GROUPS.map(([, key]) => { const [ic, label] = EMOJI_GROUP_TABS[key] || ["•", () => key];
+      return el("button", { type: "button", title: label(), "aria-label": label(), onclick: () => { search.value = ""; fill(); grid.querySelector(`[data-group="${key}"]`)?.scrollIntoView({ block: "start" }); } }, ic); }));
   const fill = (q = "") => {
-    grid.innerHTML = "";
-    const recent = JSON.parse(localStorage.getItem("pticha.recentEmojis") || "[]");
-    if (!q && recent.length) { grid.append(el("div", { class: "grp" }, T("Recent"))); recent.forEach((em) => grid.append(el("button", { onclick: () => pick(em) }, em))); grid.append(el("div", { class: "grp" }, T("All"))); }
-    for (const [em, kw] of EMOJIS) if (!q || kw.split(" ").some((k) => k.startsWith(q))) grid.append(el("button", { title: ":" + kw.split(" ")[0] + ":", onclick: () => pick(em) }, em));
+    const nodes = [];
+    if (!q) {
+      const recent = JSON.parse(localStorage.getItem("pticha.recentEmojis") || "[]");
+      if (recent.length) nodes.push(el("div", { class: "grp" }, T("Recent")), ...recent.map((em) => btn(em, em)));
+      let g = 0;
+      EMOJIS.forEach(([em, kw], i) => {
+        while (g < EMOJI_GROUPS.length && EMOJI_GROUPS[g][2] === i) { const key = EMOJI_GROUPS[g][1]; nodes.push(el("div", { class: "grp", "data-group": key }, (EMOJI_GROUP_TABS[key]?.[1] || (() => key))())); g++; }
+        nodes.push(btn(em, nameOf(kw)));
+      });
+    } else {
+      for (const [em, kw] of searchEmojis(q)) nodes.push(btn(em, nameOf(kw)));
+      if (!nodes.length) nodes.push(el("div", { class: "grp" }, T("No results")));
+    }
+    grid.replaceChildren(...nodes);
+    grid.scrollTop = 0;
   };
   const pick = (em) => {
     const recent = JSON.parse(localStorage.getItem("pticha.recentEmojis") || "[]").filter((x) => x !== em);
@@ -3496,12 +3541,12 @@ function openEmojiPicker(anchor, onPick) {
     p.classList.add("hidden");
     onPick(em);
   };
-  search.addEventListener("input", () => fill(search.value.toLowerCase().trim()));
+  search.addEventListener("input", () => fill(search.value.trim()));
   search.addEventListener("keydown", (e) => { if (e.key === "Enter") grid.querySelector("button")?.click(); });
   fill();
-  p.append(search, grid);
+  p.append(search, tabs, grid);
   p.classList.remove("hidden");
-  placeFloating(p, anchor, 360, 360);
+  placeFloating(p, anchor, 360, 400);
   search.focus();
 }
 
@@ -3515,6 +3560,8 @@ function openEmojiPicker(anchor, onPick) {
 const PACK_STATE = "im.ponies.room_emotes";
 const PACK_ROOMS = "im.ponies.emote_rooms";
 const PACK_USER = "im.ponies.user_emotes";
+// largest content of a pack event: Matrix events are limited to 65,536 bytes, envelope included
+const PACK_MAX_BYTES = 60000;
 
 function packImages(content) {
   const out = [];
@@ -3635,51 +3682,74 @@ async function packManager(room, stateKey) {
   const status = el("div", { class: "status-line" });
   const enabled = client.getAccountData(PACK_ROOMS)?.getContent()?.rooms || {};
   const everywhere = el("input", { type: "checkbox", checked: !!(room && enabled[room.roomId]?.[stateKey]) });
-  const files = el("input", { type: "file", multiple: true, accept: "image/gif,image/png,image/webp,image/jpeg" });
+  const files = el("input", { type: "file", multiple: true, accept: "image/gif,image/png,image/webp,image/jpeg", "aria-label": T("Add GIFs or images") });
+  // a whole folder (e.g. a collection of animated emojis downloaded from the web): every image in it
+  const folder = el("input", { type: "file", multiple: true, "aria-label": T("Import a folder") });
+  folder.setAttribute("webkitdirectory", "");
+  const sizeNote = el("div", { class: "hint" });
   const render = () => {
     grid.replaceChildren(...Object.entries(images).map(([sc, img]) => el("div", { class: "pack-item" },
       gifThumb({ ...img, shortcode: sc }, null, img.body),
       el("input", { value: sc, title: T("Short name"), onchange: (e) => { const v = slug(e.target.value); if (v && v !== sc && !images[v]) { images[v] = images[sc]; delete images[sc]; } render(); } }),
       el("button", { class: "tb-btn", title: T("Remove"), html: icon("trash", 16), onclick: () => { delete images[sc]; render(); } }))));
     if (!Object.keys(images).length) grid.append(el("div", { class: "gif-msg" }, T("This pack is empty.")));
+    // a pack is one Matrix event: 64 KB at most (about 250 images); beyond, it must be split into several packs
+    const bytes = packBytes();
+    sizeNote.textContent = tp(Object.keys(images).length, "{0} image", "{0} images") + " · " + T("{0}% of the size allowed for a pack", Math.round((bytes / PACK_MAX_BYTES) * 100));
+    sizeNote.classList.toggle("error", bytes > PACK_MAX_BYTES);
   };
-  files.addEventListener("change", async () => {
-    for (const f of files.files) {
-      status.textContent = T("Sending {0}…", f.name);
+  const next = () => ({ ...content, pack: { ...(content.pack || {}), display_name: name.value.trim() || undefined, usage: ["sticker"] }, images });
+  const packBytes = () => new TextEncoder().encode(JSON.stringify(next())).length;
+  // upload: four files at a time, progress shown; only images; short name from the file name
+  const upload = async (list) => {
+    const todo = [...list].filter((f) => /^image\/(gif|png|webp|jpeg)$/.test(f.type) || /\.(gif|png|webp|jpe?g)$/i.test(f.name));
+    let done = 0, failed = 0;
+    const one = async (f) => {
       try {
         // A pack's GIFs are meant to be shared: they are uploaded without end-to-end encryption
-        const up = await client.uploadContent(f, { type: f.type, name: f.name });
-        const info = { mimetype: f.type, size: f.size, ...((await imageSize(f)) || {}) };
+        const type = f.type || ({ gif: "image/gif", png: "image/png", webp: "image/webp" }[f.name.split(".").pop().toLowerCase()] || "image/jpeg");
+        const up = await client.uploadContent(f, { type, name: f.name });
+        const info = { mimetype: type, size: f.size, ...((await imageSize(f)) || {}) };
         let sc = slug(f.name), i = 2;
         while (images[sc]) sc = slug(f.name) + "_" + i++;
         images[sc] = { url: up.content_uri, body: f.name.replace(/\.[a-z0-9]+$/i, ""), info };
-      } catch (e) { toast(`${f.name} : ${e.data?.error || e.message}`, true); }
-    }
-    status.textContent = "";
-    files.value = "";
+      } catch (e) { failed++; console.warn("pack upload", f.name, e); }
+      done++;
+      status.textContent = T("Sending {0} / {1}…", done, todo.length);
+    };
+    const queue = [...todo];
+    await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => { while (queue.length) await one(queue.shift()); }));
+    status.textContent = failed ? tp(failed, "{0} file could not be sent", "{0} files could not be sent") : "";
     render();
-  });
+  };
+  files.addEventListener("change", async () => { await upload(files.files); files.value = ""; });
+  folder.addEventListener("change", async () => { await upload(folder.files); folder.value = ""; });
   render();
   const ok = await modal(room ? T("Room GIFs") : T("My GIFs"), [
     el("p", { class: "hint", style: { marginTop: 0 } }, room ? T("These GIFs can be used by all room members. People who enable the pack can also use them in their other conversations.") : T("Your personal GIFs, available in all your conversations and synced across your devices.")),
     el("label", {}, T("Pack name"), name),
     el("label", {}, T("Add GIFs or images"), files),
+    el("label", {}, T("Import a folder"), folder, el("div", { class: "hint" }, T("Every image of the folder is added; its file name becomes its short name (dancing_parrot.gif → :dancing_parrot:)."))),
     status,
+    sizeNote,
     grid,
     room ? el("label", { class: "check" }, everywhere, T("Use this pack in all my conversations")) : null,
-  ], [[T("Cancel"), "secondary", null], [T("Save"), "primary", true]], { wide: true });
+  ], [[T("Cancel"), "secondary", null], [T("Save"), "primary", () => {
+    if (packBytes() <= PACK_MAX_BYTES) return true;
+    toast(T("This pack is too big to be saved (a Matrix event is limited to 64 KB): remove images, or put them in another pack."), true);
+    return KEEP;
+  }]], { wide: true });
   if (!ok) return;
-  const next = { ...content, pack: { ...(content.pack || {}), display_name: name.value.trim() || undefined, usage: ["sticker"] }, images };
   try {
     if (room) {
-      await client.sendStateEvent(room.roomId, PACK_STATE, next, stateKey);
+      await client.sendStateEvent(room.roomId, PACK_STATE, next(), stateKey);
       const rooms = { ...(client.getAccountData(PACK_ROOMS)?.getContent()?.rooms || {}) };
       const cur = { ...(rooms[room.roomId] || {}) };
       if (everywhere.checked) cur[stateKey] = {}; else delete cur[stateKey];
       if (Object.keys(cur).length) rooms[room.roomId] = cur; else delete rooms[room.roomId];
       await client.setAccountData(PACK_ROOMS, { rooms });
     } else {
-      await client.setAccountData(PACK_USER, next);
+      await client.setAccountData(PACK_USER, next());
     }
     toast(T("GIF pack saved"), "ok");
   } catch (e) { toast(e.data?.error || e.message, true); }
@@ -4640,6 +4710,7 @@ async function prefsModal() {
     window.desktop?.platform === "darwin" ? null : row("quickReply", T("Notifications with quick reply"),
       T("pticha shows its own notification, bottom right, to reply or mark as read without opening pticha. It does not follow the system's do-not-disturb mode (pticha's \"Busy\" status and quiet hours apply).")),
     row("sound", T("Notification sound"), T("Play a sound when a message arrives.")),
+    row("emoticons", T("Turn emoticons into emojis"), T(":) becomes 🙂, ;) 😉, :D 😀, <3 ❤️… when the message is sent (not in code).")),
     row("urlPreviews", T("Link previews"), T("Only in unencrypted rooms.")),
     row("spacesBar", T("Spaces bar"), T("Bar of spaces on the left of the conversation list. Hidden: every conversation is shown."), () => renderRoomList()),
     row("updateCheck", T("Tell me when a new version is available"), T("pticha reads the number of the latest version on GitHub at start-up and every 6 hours. Nothing is downloaded or installed by itself."), checkUpdate),
