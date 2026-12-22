@@ -69,6 +69,7 @@ describe("emoji list", () => {
     expect(code("thumbsup")).toBe("👍");
     expect(code("white_check_mark")).toBe("✅");
     expect(code("one")).toBe("1\ufe0f\u20e3");
+    expect(code("rocket")).toBe("🚀");
   });
 });
 

@@ -201,6 +201,16 @@ function createWindow() {
   });
 }
 
+// Every web page of pticha (main window, quick-reply window, developer tools…): no new window, no embedded page,
+// no navigation outside the interface, whatever the window
+const allowedPage = (url) => isTrustedFrameUrl(url) || String(url).startsWith("devtools://");
+app.on("web-contents-created", (_e, wc) => {
+  wc.on("will-attach-webview", (e) => e.preventDefault());
+  wc.on("will-navigate", (e, url) => { if (!allowedPage(url)) e.preventDefault(); });
+  wc.on("will-redirect", (e, url) => { if (!allowedPage(url)) e.preventDefault(); });
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+});
+
 app.on("second-instance", showWindow);   // starting pticha again shows the window (even when in the notification area)
 
 app.whenReady().then(() => {
@@ -263,7 +273,8 @@ app.whenReady().then(() => {
       if (u.pathname !== pathname) { res.writeHead(404); return res.end(); }
       const params = Object.fromEntries(u.searchParams);
       const ok = !params.error && (params.code || params.loginToken);
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer" });
       res.end(`<!doctype html><meta charset="utf-8"><title>pticha</title><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;color:#30323c"><div style="text-align:center"><h2>${mainText(uiLang, ok ? "authOk" : "authFail")}</h2><p>${mainText(uiLang, "authBack")}</p></div>`);
       closeLoop(params);
       if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
@@ -334,7 +345,8 @@ app.whenReady().then(() => {
   // the window shows a notice with a link to the release page.
   // Administrator policies (registry on Windows, policy file on macOS / Linux, environment variable), read at start-up
   const policies = readPolicies({ platform: process.platform, env: process.env,
-    regQuery: (key, value) => require("child_process").execFileSync("reg", ["query", key, "/v", value], { encoding: "utf8", windowsHide: true, timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }),
+    // full path of the system's reg.exe: a "reg.exe" in the current folder or the PATH is never run
+    regQuery: (key, value) => require("child_process").execFileSync(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe"), ["query", key, "/v", value], { encoding: "utf8", windowsHide: true, timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }),
     readFile: (p) => fs.readFileSync(p, "utf8") });
   handle("policies", () => policies);
   handle("check-update", async () => {

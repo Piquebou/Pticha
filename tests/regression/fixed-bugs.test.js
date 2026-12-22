@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { EMOJIS } from "../../src/emojis.js";
 import { toHtml, closeOpenFence } from "../../src/markdown.js";
-import { matrixToTarget, prepareOutgoing, isInsecureServer, notificationsMuted, isDirectMention } from "../../src/logic.js";
+import { roomNotifyRights, matrixToTarget, prepareOutgoing, isInsecureServer, notificationsMuted, isDirectMention } from "../../src/logic.js";
 import { toB64, fromB64 } from "../../src/accounts.js";
 import { reconcile, el } from "../../src/util.js";
 import { createRequire } from "node:module";
@@ -133,5 +133,24 @@ describe("interface", () => {
     expect(nav.style.getPropertyValue("--text")).toBe("#e6e8eb");
     expect(nav.style.getPropertyValue("--bg-input")).not.toBe("#ffffff");
     expect(nav.style.getPropertyValue("--g-200")).toMatch(/rgba\(255,255,255/); // secondary buttons / labels
+  });
+});
+
+describe("@room and power levels (review before 1.2.3)", () => {
+  it("a user ID that starts with @room is not a notification of the whole room, nor \"@all-hands\"", () => {
+    const codes = new Map();
+    expect(prepareOutgoing("ask @room:example.org", codes)).toEqual({ text: "ask @room:example.org", roomMention: false });
+    expect(prepareOutgoing("@all-hands at 10", codes)).toEqual({ text: "@all-hands at 10", roomMention: false });
+    expect(prepareOutgoing("@room: the build is green", codes)).toEqual({ text: "@room: the build is green", roomMention: true });
+    expect(prepareOutgoing("thanks @all!", codes)).toEqual({ text: "thanks @room!", roomMention: true });
+  });
+  it("levels written as text in old room versions are read (they were ignored: \"50\" counted as 0)", () => {
+    const r = roomNotifyRights({ userId: "@a:x", roomVersion: "5", createSender: "@c:x",
+      powerLevels: { users: { "@a:x": "50" }, users_default: "0", notifications: { room: "50" } } });
+    expect(r).toMatchObject({ level: 50, required: 50, allowed: true, levelFrom: "users", requiredFrom: "room" });
+    expect(roomNotifyRights({ userId: "@b:x", roomVersion: "5", createSender: "@c:x", powerLevels: { users_default: " 10 " } }))
+      .toMatchObject({ level: 10, levelFrom: "users_default", allowed: false });
+    expect(roomNotifyRights({ userId: "@b:x", roomVersion: "5", createSender: "@c:x", powerLevels: { users: { "@b:x": "high" } } }))
+      .toMatchObject({ level: 0, levelFrom: "default" });
   });
 });

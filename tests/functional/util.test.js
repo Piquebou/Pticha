@@ -141,6 +141,64 @@ describe("menus", () => {
   });
 });
 
+describe("menus — keyboard", () => {
+  const key = (k, opts = {}) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...opts }));
+  it("arrows wrap around, Home / End, Escape closes and gives the focus back", async () => {
+    const opener = el("button", {}, "open");
+    document.body.append(opener);
+    opener.focus();
+    showMenu(10, 10, [{ label: "One", action: () => {} }, { label: "Two", action: () => {} }, { label: "Three", action: () => {} }]);
+    const items = [...$("#ctxmenu").querySelectorAll("button")];
+    expect(document.activeElement).toBe(items[0]);
+    key("ArrowDown"); expect(document.activeElement).toBe(items[1]);
+    key("ArrowUp"); key("ArrowUp"); expect(document.activeElement).toBe(items[2]);     // wraps to the end
+    key("Home"); expect(document.activeElement).toBe(items[0]);
+    key("End"); expect(document.activeElement).toBe(items[2]);
+    key("Escape");
+    expect($("#ctxmenu").classList.contains("hidden")).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.activeElement).toBe(opener);
+  });
+  it("Tab closes the menu; keys are ignored when the focus is outside the menu", () => {
+    const outside = el("input");
+    document.body.append(outside);
+    showMenu(10, 10, [{ label: "One", action: () => {} }]);
+    outside.focus();
+    key("Escape");
+    expect($("#ctxmenu").classList.contains("hidden")).toBe(false);
+    $("#ctxmenu").querySelector("button").focus();
+    key("Tab");
+    expect($("#ctxmenu").classList.contains("hidden")).toBe(true);
+  });
+});
+
+describe("dialogs — keyboard", () => {
+  const press = (target, k, opts = {}) => target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...opts }));
+  it("Tab and Shift+Tab stay inside the dialog", async () => {
+    const a = el("input", { id: "a" }), b = el("input", { id: "b" });
+    const done = modal("Title", el("div", {}, a, b), [["OK", "primary", true]]);
+    const dlg = $(".modal");
+    // jsdom has no layout: every element counts as visible
+    for (const n of dlg.querySelectorAll("button, input")) Object.defineProperty(n, "offsetParent", { get: () => document.body });
+    const f = [...dlg.querySelectorAll("button, input")];
+    f[f.length - 1].focus();
+    press(f[f.length - 1], "Tab");
+    expect(document.activeElement).toBe(f[0]);
+    press(f[0], "Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(f[f.length - 1]);
+    press(a, "Enter");                                    // Enter in a field = main button
+    expect(await done).toBe(true);
+  });
+  it("Escape closes unless the dialog cannot be closed", async () => {
+    const done = modal("Title", el("div"), [["OK", "primary", true]]);
+    press($(".modal"), "Escape");
+    expect(await done).toBeNull();
+    modal("Locked", el("div"), [["OK", "primary", true]], { noClose: true });
+    press($(".modal"), "Escape");
+    expect($(".modal")).not.toBeNull();
+  });
+});
+
 describe("dialogs", () => {
   it("returns the value of the chosen button", async () => {
     const p = modal("Title", el("p", {}, "body"), [["No", "secondary", false], ["Yes", "primary", true], null]);

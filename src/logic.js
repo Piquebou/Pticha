@@ -35,7 +35,8 @@ export function prepareOutgoing(text, shortcodes, { emoticons = false } = {}) {
   if (emoticons) text = replaceEmoticons(text);
   text = text.replace(/:([a-z0-9_+-]+):/gi, (all, k) => shortcodes.get(k.toLowerCase()) || all);
   let roomMention = false;
-  text = text.replace(/(^|\s)@(all|here|room)\b/g, (_, s) => { roomMention = true; return s + "@room"; });
+  // "@room" alone (also before a punctuation mark, "@room: …"), never a user ID ("@room:example.org") or "@all-hands"
+  text = text.replace(/(^|\s)@(all|here|room)(?![\w-]|:[^\s])/g, (_, s) => { roomMention = true; return s + "@room"; });
   return { text, roomMention };
 }
 
@@ -137,13 +138,15 @@ export const isHydraVersion = (v) => v === "org.matrix.hydra.11" || (/^\d+$/.tes
  */
 export function roomNotifyRights({ userId, roomVersion, createSender, additionalCreators = [], powerLevels = null }) {
   const creators = new Set([createSender, ...(Array.isArray(additionalCreators) ? additionalCreators : [])].filter(Boolean));
+  // old room versions accept levels written as text ("50")
+  const lv = (v) => (Number.isInteger(v) ? v : typeof v === "string" && /^\s*-?\d{1,15}\s*$/.test(v) ? parseInt(v, 10) : null);
   let level, levelFrom;
   if (isHydraVersion(roomVersion) && creators.has(userId)) { level = Infinity; levelFrom = "creator"; }
   else if (!powerLevels) { level = userId === createSender ? 100 : 0; levelFrom = "no-power-levels"; }
-  else if (Number.isInteger(powerLevels.users?.[userId])) { level = powerLevels.users[userId]; levelFrom = "users"; }
-  else if (Number.isInteger(powerLevels.users_default)) { level = powerLevels.users_default; levelFrom = "users_default"; }
+  else if (lv(powerLevels.users?.[userId]) !== null) { level = lv(powerLevels.users[userId]); levelFrom = "users"; }
+  else if (lv(powerLevels.users_default) !== null) { level = lv(powerLevels.users_default); levelFrom = "users_default"; }
   else { level = 0; levelFrom = "default"; }
-  const set = Number.isInteger(powerLevels?.notifications?.room);
-  const required = set ? powerLevels.notifications.room : 50;
+  const set = lv(powerLevels?.notifications?.room) !== null;
+  const required = set ? lv(powerLevels.notifications.room) : 50;
   return { level, required, allowed: level >= required, levelFrom, requiredFrom: set ? "room" : "default" };
 }

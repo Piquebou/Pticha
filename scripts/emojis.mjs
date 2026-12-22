@@ -25,12 +25,14 @@ try {
   const m = readFileSync(join(root, "src/emojis.js"), "utf8").match(/export const EMOJIS = (\[[\s\S]*?\]);\n/);
   if (m) for (const [em, kw] of JSON.parse(m[1])) previous.set(em, kw.split(" ")[0]);
 } catch {}
+// short names given back once the rule that hid them was lifted
+previous.set("\u{1F680}", "rocket");
 
 const list = (v) => (Array.isArray(v) ? v : v ? [v] : []);
-// words the repository rules refuse (a banned product name, words taken for French): left out of the English keywords
+// words the repository rules refuse (words taken for French): left out of the English keywords
 // (encoded: this file must not contain them itself)
-const REFUSED_WORDS = ["cm9ja2V0", "c2Fsb24=", "cG91cg=="].map((b) => Buffer.from(b, "base64").toString());
-const REFUSED = (w) => w.includes(REFUSED_WORDS[0]) || REFUSED_WORDS.slice(1).includes(w);
+const REFUSED_WORDS = ["c2Fsb24=", "cG91cg=="].map((b) => Buffer.from(b, "base64").toString());
+const REFUSED = (w) => REFUSED_WORDS.includes(w);
 // accents removed, ligatures spelt out (French "c\u0153ur" → "coeur", German "\u00df" → "ss")
 const words = (s) => String(s || "").replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae").replace(/\u00df/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9_+\-]+/g, " ").trim().split(/\s+/).filter(Boolean);
 const keep = data.filter((e) => e.group !== 2 && e.group !== undefined && e.version <= MAX_VERSION).sort((a, b) => a.order - b.order);

@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { t, tp, tOr, _setLanguage, resolveLanguage, locale, LANGUAGES } from "../../src/i18n.js";
+import { t, tp, tOr, _setLanguage, resolveLanguage, locale, LANGUAGES, setLanguagePref, getLanguage } from "../../src/i18n.js";
 import { SAS_EMOJIS } from "../../src/sas.js";
 
 const ROOT = process.cwd();
@@ -110,5 +110,21 @@ describe("language choice", () => {
     expect(LANGUAGES.map(([k]) => k)).toEqual(["auto", "en", "fr", "es", "de", "it", "pt"]);
     expect(LANGUAGES.find(([k]) => k === "de")[1]).toBe("Deutsch");
     expect(LANGUAGES.find(([k]) => k === "es")[1]).toBe("Español");
+  });
+});
+
+describe("language choice", () => {
+  afterEach(() => { localStorage.clear(); _setLanguage("en"); });
+  it("a saved choice is applied and remembered; \"auto\" follows the system; anything else is ignored", () => {
+    setLanguagePref("de");
+    expect(localStorage.getItem("pticha.lang")).toBe("de");
+    expect(getLanguage()).toBe("de");
+    expect(document.documentElement.lang).toBe("de");
+    expect(locale()).toBe("de-DE");
+    setLanguagePref("klingon");
+    expect(localStorage.getItem("pticha.lang")).toBe("de");
+    expect(resolveLanguage("auto", "pt-BR")).toBe("pt");
+    expect(resolveLanguage("auto", "nl-NL")).toBe("en");
+    expect(resolveLanguage("it", "fr-FR")).toBe("it");
   });
 });

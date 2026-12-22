@@ -27,6 +27,21 @@ describe("Electron window", () => {
     expect(main).toMatch(/"will-navigate"[\s\S]*?preventDefault/);
     expect(main).toMatch(/"will-attach-webview",\s*\(e\)\s*=>\s*e\.preventDefault\(\)/);
   });
+  it("every page of the application, whatever its window: no new window, no webview, no navigation or redirect outside", () => {
+    const guard = main.slice(main.indexOf('app.on("web-contents-created"'), main.indexOf('app.on("second-instance"'));
+    expect(guard).toMatch(/"will-attach-webview", \(e\) => e\.preventDefault\(\)/);
+    expect(guard).toMatch(/"will-navigate", \(e, url\) => \{ if \(!allowedPage\(url\)\) e\.preventDefault\(\); \}/);
+    expect(guard).toMatch(/"will-redirect", \(e, url\) => \{ if \(!allowedPage\(url\)\) e\.preventDefault\(\); \}/);
+    expect(guard).toMatch(/setWindowOpenHandler\(\(\) => \(\{ action: "deny" \}\)\)/);
+  });
+  it("administrator policies: the system's reg.exe by its full path, never one found in the current folder or the PATH", () => {
+    expect(main).toMatch(/execFileSync\(path\.join\(process\.env\.SystemRoot \|\| "C:\\\\Windows", "System32", "reg\.exe"\)/);
+    expect(main).not.toMatch(/execFileSync\("reg"/);
+  });
+  it("sign-in return page: no script, no frame, no content sniffing", () => {
+    expect(main).toMatch(/"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"/);
+    expect(main).toMatch(/"X-Content-Type-Options": "nosniff"/);
+  });
   it("permissions filtered (request and check)", () => {
     expect(main).toMatch(/setPermissionRequestHandler\([\s\S]{0,500}?isAllowedPermission\(permission\)/);
     // microphone: sound only, from the main window, just after a recording was started, one request only

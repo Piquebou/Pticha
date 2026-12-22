@@ -23,7 +23,7 @@ export function exportHtml(meta, items) {
     if (it.day !== lastDay) { rows.push(`<h2 class="day">${esc(it.day)}</h2>`); lastDay = it.day; }
     const body = it.html != null ? it.html : esc(it.text).replace(/\n/g, "<br>");
     rows.push(`<div class="msg${it.thread ? " thread" : ""}" id="${esc(it.id)}"><div class="head"><b>${esc(it.senderName)}</b> <span class="uid">${esc(it.sender)}</span> `
-      + `<time datetime="${new Date(it.ts).toISOString()}">${esc(it.time)}</time>${it.thread ? ` <span class="tag">${esc(L.inThread)}</span>` : ""}${it.edited ? ` <span class="tag">${esc(L.edited)}</span>` : ""}</div>`
+      + `<time datetime="${Number.isFinite(it.ts) ? new Date(it.ts).toISOString() : ""}">${esc(it.time)}</time>${it.thread ? ` <span class="tag">${esc(L.inThread)}</span>` : ""}${it.edited ? ` <span class="tag">${esc(L.edited)}</span>` : ""}</div>`
       + `<div class="body">${body}</div>${it.attachment ? `<div class="att">📎 ${esc(it.attachment)}</div>` : ""}</div>`);
   }
   return `<!doctype html>

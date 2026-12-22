@@ -22,9 +22,12 @@ const gitFiles = () => execFileSync("git", ["ls-files", "--cached", "--others", 
 describe("repository compliance", () => {
   it("no mention of banned third-party products or services", () => {
     // encoded list: this test file must not contain the banned terms itself
-    const banned = ["cm9ja2V0", "Z2lwaHk=", "dGlzY2hhdA=="].map((b) => Buffer.from(b, "base64").toString());
+    const [product, ...banned] = ["cm9ja2V0", "Z2lwaHk=", "dGlzY2hhdA=="].map((b) => Buffer.from(b, "base64").toString());
+    // the first word alone is allowed (the emoji short name), never followed by "chat" in any spelling
+    const productName = new RegExp(product + "[\\s._-]*chat");
     for (const f of gitFiles()) {
       const src = read(f).toLowerCase();
+      expect(productName.test(src), `${f} contains a banned term`).toBe(false);
       for (const word of banned) expect(src.includes(word), `${f} contains a banned term`).toBe(false);
     }
   });

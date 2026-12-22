@@ -9,7 +9,8 @@ Include the pticha version, the operating system and, if possible, the steps to 
 ## Measures in place
 
 - **Electron**: context isolation, sandbox, no Node.js integration in the interface, no `webview`;
-  navigation limited to the internal `app://local` protocol; external links opened in the system browser
+  navigation and redirects limited to the internal `app://local` protocol, for every page of the application
+  (new windows and embedded pages refused everywhere); external links opened in the system browser
 - **Electron fuses**: no "Node" mode (`ELECTRON_RUN_AS_NODE`), no `NODE_OPTIONS` or inspection options,
   application loaded only from the archive whose integrity is verified
 - **Permissions**: only notifications, clipboard writing and video full screen are granted (camera, screen,
@@ -20,7 +21,8 @@ Include the pticha version, the operating system and, if possible, the steps to 
 - **Message content**: filtered HTML (DOMPurify), no remote image loaded, CSS classes limited to
   syntax highlighting, strict content security policy (CSP)
 - **Authentication**: return on a local address (RFC 8252); OIDC with PKCE and a `state` parameter;
-  SSO with a random return path on every sign-in; warning for a server without HTTPS
+  SSO with a random return path on every sign-in; the local return page has a strict CSP (no script, no frame);
+  warning for a server without HTTPS
 - **Encrypted local data** (key protected by DPAPI / macOS Keychain / Linux secret service):
   session tokens, media cache, Matrix encryption key database, conversation list index
   (names and previews, shown at start-up), drafts, scheduled messages and reminders; without system protection,
@@ -28,7 +30,8 @@ Include the pticha version, the operating system and, if possible, the steps to 
 - **New version notice**: pticha reads the number of the latest release from the GitHub API (no account, no
   personal data); the notice only opens the release page in the browser, nothing is downloaded or run by itself.
   Can be turned off in *Preferences*, or for every user by the administrator (registry, policy file or environment
-  variable: see the README), GitHub then never being contacted
+  variable: see the README), GitHub then never being contacted; on Windows the registry is read with the system's
+  `reg.exe` by its full path (never a program of the same name in the current folder)
 - **Search**: encrypted rooms are searched on the device only, in memory (nothing is sent to the server or written to disk)
 - Matrix **end-to-end encryption**; warning before forwarding an encrypted message to an unencrypted room
 - **Build**: locked dependencies (`package-lock.json`), GitHub Actions pinned to an exact commit
