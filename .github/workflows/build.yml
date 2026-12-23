@@ -117,6 +117,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Release notes: the section of the version in CHANGELOG.md (required: the tests check it is there)
+      - name: Release notes from the change log
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## " v " " { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "No section for ${GITHUB_REF_NAME#v} in CHANGELOG.md" >&2; exit 1; }
+          printf '\nAll changes: [CHANGELOG.md](https://github.com/%s/blob/main/CHANGELOG.md)\n' "$GITHUB_REPOSITORY" >> notes.md
+          cat notes.md
+
       - name: Create the draft Release (if missing)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -124,7 +136,7 @@ jobs:
           PRERELEASE: ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "pticha ${GITHUB_REF_NAME#v}" $PRERELEASE
+            || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --notes-file notes.md --title "pticha ${GITHUB_REF_NAME#v}" $PRERELEASE
 
   build:
     name: ${{ matrix.name }}

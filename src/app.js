@@ -28,6 +28,7 @@ import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange,
 import { cacheClear } from "./diskcache.js";
 import { MAX_VOICE_MS, pickRecorderMime, voiceFileName, waveform, readWaveform, isVoiceMessage, audioDuration, formatDuration, voiceContent } from "./voice.js";
 import { exportFileName, exportHtml, exportJson } from "./export.js";
+import { notesSince, startupNotes } from "./changelog.js";
 import { setMediaClients, mediaUrl, cachedMediaUrl, encryptAttachment, imageSize, makeThumbnail } from "./media.js";
 import { AdminApi } from "./admin.js";
 import { MasAdminApi } from "./masadmin.js";
@@ -609,6 +610,7 @@ function bindClientEvents(acc) {
       if (state === "PREPARED" && !data?.fromCache && !acc.caughtUp) {
         acc.caughtUp = true;                    // network catch-up done: server state up to date
         if (!c.getAccountData(WELCOME_EVENT)) setTimeout(() => welcomeWizard(acc), 800);
+        else if (acc === accounts[0]) setTimeout(whatsNewOnStart, 1500);
         setPresenceFor(acc, localStorage.getItem("pticha.presence") || "online");
         checkCryptoStatus(acc);
         joinGifLibraries(acc);
@@ -1745,6 +1747,7 @@ $("#nb-me").addEventListener("click", (e) => {
     accounts.some(adminPossible) ? { icon: "shield-check", label: T("Administration"), action: openAdministration } : null,
     prefs.debug ? { icon: "bug", label: T("Debug log"), action: debugLogModal } : null,
     { icon: "home", label: T("Welcome guide"), action: () => welcomeWizard(activeAcc) },
+    { icon: "star", label: T("What's new"), action: () => whatsNewModal(notesSince("0.0.0", appVersion).slice(0, 3)) },
     { icon: "info", label: T("About") + (appVersion ? ` — version ${appVersion}` : ""), action: aboutModal },
     { icon: "eye", label: document.documentElement.dataset.theme === "dark" ? T("Switch to light theme") : T("Switch to dark theme"), action: () => applyTheme({ ...getTheme(), mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark" }) },
     ...(multi() ? [] : ["-", { icon: "logout", label: T("Sign out"), danger: true, action: logout }]),
@@ -4880,6 +4883,28 @@ function quietHoursSection() {
     el("label", { class: "qh-row" }, we, T(" The whole weekend")));
 }
 
+// ----- What's new (notable changes, once after an update) -----
+let whatsNewShown = false;
+/** After an update: the notable changes of the new versions, once (not for a new user: the welcome guide comes first). */
+async function whatsNewOnStart() {
+  if (whatsNewShown || welcomeOpen) return;
+  if (!appVersion) appVersion = String(await window.desktop?.appVersion?.().catch(() => "") || "");
+  const last = localStorage.getItem("pticha.lastVersion");
+  const { notes, remember } = startupNotes(last, appVersion, true);
+  if (remember) localStorage.setItem("pticha.lastVersion", remember);
+  whatsNewShown = true;
+  if (notes.length && !document.querySelector(".modal")) whatsNewModal(notes);
+}
+/** notes: [{ version, items }], newest first. */
+function whatsNewModal(notes) {
+  if (!notes.length) return toast(T("No notable change to show for this version."));
+  const body = el("div", { class: "whats-new" }, ...notes.flatMap(({ version, items }) => [
+    el("h3", {}, T("Version {0}", version)),
+    el("ul", {}, ...items.map((t) => el("li", {}, t)))]));
+  modal(T("What's new in pticha {0}", notes[0].version), [body],
+    [[T("All changes"), "secondary", () => { window.desktop?.openChangelog?.(); return KEEP; }], [T("Close"), "primary", null]]);
+}
+
 async function aboutModal() {
   let lic = "";
   try { lic = await (await fetch("THIRD_PARTY_LICENSES.txt")).text(); } catch {}
@@ -4914,6 +4939,8 @@ let welcomeOpen = false;
 async function welcomeWizard(acc = activeAcc) {
   if (welcomeOpen || !acc?.client) return;
   welcomeOpen = true;
+  // a new user starts with this version: its "What's new" is not shown at the next start
+  if (appVersion && !localStorage.getItem("pticha.lastVersion")) localStorage.setItem("pticha.lastVersion", appVersion);
   const c = acc.client;
   const done = () => c.setAccountData(WELCOME_EVENT, { done: true, version: 1, at: Date.now() }).catch(() => {});
   // Account security state (recovery key / key backup)

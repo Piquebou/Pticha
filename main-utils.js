@@ -124,6 +124,8 @@ function popupBounds(workArea, height, width = 380, margin = 12) {
 
 // ----- New version notice -----
 const RELEASES_URL = "https://github.com/Piquebou/Pticha/releases/";
+/** Complete list of changes (opened from "What's new"). */
+const CHANGELOG_URL = "https://github.com/Piquebou/Pticha/blob/main/CHANGELOG.md";
 /** "1.2.3" → [1, 2, 3], or null (pre-releases and anything else are ignored). */
 const parseVersion = (v) => { const m = /^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(String(v || "")); return m ? m.slice(1).map(Number) : null; };
 /** Is version a newer than version b? */
@@ -172,4 +174,4 @@ function readPolicies({ platform, env = {}, regQuery = () => "", readFile = () =
   return out;
 }
 
-module.exports = { readPolicies, POLICY_REG_KEY, policyFile, isAudioOnlyRequest, isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };
+module.exports = { CHANGELOG_URL, readPolicies, POLICY_REG_KEY, policyFile, isAudioOnlyRequest, isNewerVersion, newerRelease, RELEASES_URL, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, desktopExecQuote, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge, ALLOWED_PERMISSIONS };

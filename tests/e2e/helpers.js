@@ -12,6 +12,8 @@ const ELECTRON = require("electron");               // path of the Electron exec
 const APP = new URL("../..", import.meta.url).pathname;
 
 export const fx = () => inject("e2e");
+/** Version of the application under test. */
+export const VERSION = require("../../package.json").version;
 
 /** Simulates a system keychain (DPAPI / Keychain / secret service) in the main process. */
 const mockKeychain = ({ safeStorage }) => {
@@ -42,9 +44,13 @@ export async function quitLikeUser(s) {
   await exited;
 }
 
-/** Signs in with user name / password on the sign-in screen. */
-export async function login(page, user, { hs = fx().hs } = {}) {
+/**
+ * Signs in with user name / password on the sign-in screen. lastSeen: version pticha remembers from its previous start
+ * (by default the one under test: no "What's new" after the sign-in; null = nothing remembered).
+ */
+export async function login(page, user, { hs = fx().hs, lastSeen = VERSION } = {}) {
   await page.waitForSelector("#l-hs", { state: "visible" });
+  await page.evaluate((v) => (v == null ? localStorage.removeItem("pticha.lastVersion") : localStorage.setItem("pticha.lastVersion", v)), lastSeen);
   await page.fill("#l-hs", hs);
   await page.waitForTimeout(800);
   await page.fill("#l-user", user.name);

@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const path = require("path");
 const http = require("http");
 const { pathToFileURL } = require("url");
-const { readPolicies, isAudioOnlyRequest, newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
+const { CHANGELOG_URL, readPolicies, isAudioOnlyRequest, newerRelease, cleanNotification, cleanReply, popupBounds, contextMenuItems, APP_NAME, mainText, isValidLanguage, autostartDesktopEntry, resolveAppPath, isTrustedFrameUrl, isValidLoopbackPath, isExternalUrl, isValidKeyName, isValidThemeMode, isAllowedPermission, clampBadge } = require("./main-utils");
 
 // Privileged "app://" scheme: allows fetch() of the encryption WASM and persistent IndexedDB
 protocol.registerSchemesAsPrivileged([
@@ -339,6 +339,8 @@ app.whenReady().then(() => {
     if (!popup.isVisible()) popup.showInactive();                 // never steals the focus
   });
   handle("app-version", () => app.getVersion());
+  // "What's new" → complete list of changes, at a fixed address (no parameter from the window)
+  handle("open-changelog", () => shell.openExternal(CHANGELOG_URL));
   // Voice message: the window asks for the microphone right after the user starts a recording
   handle("mic-arm", () => { micArmedUntil = Date.now() + 10000; return true; });
   // New version: the latest release number is read on GitHub (nothing is downloaded or installed);

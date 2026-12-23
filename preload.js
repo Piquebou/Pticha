@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("desktop", {
   localKey: (name) => ipcRenderer.invoke("local-key", name),
   setTheme: (mode) => ipcRenderer.send("set-theme", mode),
   appVersion: () => ipcRenderer.invoke("app-version"),
+  openChangelog: () => ipcRenderer.invoke("open-changelog"),
   checkUpdate: () => ipcRenderer.invoke("check-update"),
   policies: () => ipcRenderer.invoke("policies"),
   armMicrophone: () => ipcRenderer.invoke("mic-arm"),

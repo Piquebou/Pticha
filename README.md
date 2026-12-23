@@ -169,7 +169,8 @@ automatically (return on a local address, RFC 8252).
 
 ## Installation
 
-Installers are published in the [Releases](../../releases):
+Installers are published in the [Releases](../../releases); what changed in each version is in the
+[change log](CHANGELOG.md) (pticha also shows the notable changes once after an update):
 
 | System | File |
 |---|---|
