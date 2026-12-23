@@ -93,6 +93,10 @@
     with a key protected by the operating system: Windows DPAPI, macOS Keychain, GNOME Keyring or KWallet on Linux.
     The sync cache (room list, text of unencrypted rooms) is not encrypted. Without a keyring on Linux, no media is written to disk
     and the session token is stored unencrypted. Details in the <a href="https://github.com/Piquebou/Pticha/blob/main/SECURITY.md">security policy</a>.</p></details>
+<details><summary>My message is too long to be sent</summary>
+  <p>A Matrix message holds about 64 KB (a little less in an encrypted room). For a longer text, pticha offers to send it as a
+    text file (<code>.txt</code>) instead, in the same thread. Anyone using pticha can open it with <em>Read</em>; other apps
+    show it as a file to download.</p></details>
 <details><summary>pticha keeps running after I close the window</summary>
   <p>On Windows and Linux it goes to the notification area so you keep receiving messages. Right-click its icon → <em>Quit</em>,
     or turn it off in <em>Preferences</em> → <em>Keep pticha running when closed</em>.</p></details>

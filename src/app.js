@@ -23,7 +23,7 @@ import { SAVED_EVENT, normalizeSaved, isSaved, toggleSaved, removeSaved } from "
 import { SPACE_ORDER_EVENT, spaceChildren, roomsInSpace, topLevelSpaces, orderSpaces, moveSpace, normalizeSpaceOrder } from "./spaces.js";
 import { SECTIONS_EVENT, normalizeSections, sectionOf, addSection, renameSection, removeSection, moveSection, placeRoom, stepRoomInSection, orderedRooms } from "./sections.js";
 import { ACCOUNT_COLORS, loadRecords as loadRecordsFrom, newRecord as newRecordFor, sealJson, openJson, importAesKey } from "./accounts.js";
-import { isInsecureServer, prepareOutgoing, matrixToTarget, matrixToVia, roomNotifyRights, EMOTICONS, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
+import { isInsecureServer, prepareOutgoing, MAX_EVENT_BYTES, estimatedEventBytes, isTextTooLarge, longMessageFileName, matrixToTarget, matrixToVia, roomNotifyRights, EMOTICONS, aggregateUnread, badgeLabel, chooseOwner, stripeGradient, normalizeUserId, normalizeRoomAddress, notificationsMuted, isDirectMention } from "./logic.js";
 import { THEME_EVENT, ZONES, DEFAULT_THEME, applyTheme, getTheme, onThemeChange, normalize, sameTheme, cssColor } from "./theme.js";
 import { cacheClear } from "./diskcache.js";
 import { MAX_VOICE_MS, pickRecorderMime, voiceFileName, waveform, readWaveform, isVoiceMessage, audioDuration, formatDuration, voiceContent } from "./voice.js";
@@ -2341,8 +2341,20 @@ function attachmentEl(ev) {
       el("span", { html: icon("download", 18), style: { color: "var(--text-muted)" } }));
     link.addEventListener("click", () => downloadAttachment(c));
     box.append(link);
+    // text file (e.g. a message too long, sent as .txt): read in pticha, as plain text
+    if (mime === "text/plain" && !(c.info?.size > TEXT_VIEW_MAX)) box.append(el("button", { class: "btn secondary small txt-read", onclick: () => readTextAttachment(c) }, T("Read")));
   }
   return box;
+}
+const TEXT_VIEW_MAX = 2 * 1024 * 1024;
+/** Shows a text attachment in a dialog (plain text only: nothing in it is interpreted). */
+async function readTextAttachment(c) {
+  const u = await mediaUrl(c.url || c.file?.url, 0, c.file, "text/plain");
+  let text = null;
+  try { if (u) { const b = await (await fetch(u)).blob(); if (b.size <= TEXT_VIEW_MAX) text = new TextDecoder("utf-8").decode(await b.arrayBuffer()); } } catch {}
+  if (text == null) return toast(T("Download failed"), true);
+  modal(c.body || T("file"), el("pre", { class: "txt-view", tabindex: "0" }, text),
+    [[T("Download"), "secondary", () => { downloadAttachment(c); return KEEP; }], [T("Close"), "primary", null]], { wide: true });
 }
 async function downloadAttachment(c) {
   const u = await mediaUrl(c.url || c.file?.url, 0, c.file, c.info?.mimetype);
@@ -3044,6 +3056,8 @@ class Composer {
     this.autocomplete();
     const v = this.ta.value;
     if (insideOpenFence(v.slice(0, this.ta.selectionStart))) this.hint.textContent = T("Code block: Shift+Enter for a new line; Enter sends (the block is closed automatically)");
+    // (rough limit on the length first: the size is only counted for long texts)
+    else if (v.length > 10000 && isTextTooLarge(v, this.room.hasEncryptionStateEvent())) this.hint.textContent = T("Too long for one message: pticha will offer to send it as a text file (.txt).");
     else if (this.roomMentionDenied(v)) this.hint.replaceChildren(T("You are not allowed to notify the whole room here: @room, @all and @here will not notify anyone."), " ",
       el("button", { type: "button", class: "btn-link", onmousedown: (e) => e.preventDefault(), onclick: () => roomNotifyDiagnostic(this.room, this.me) }, T("Why?")));
     else this.hint.textContent = "";
@@ -3173,7 +3187,8 @@ class Composer {
     return ev?.isRelation("m.replace") ? this.room.findEventById(ev.getRelation().event_id) || ev : ev;
   }
   async send(scheduleAt = null) {
-    let text = closeOpenFence(this.ta.value.trim());
+    const original = this.ta.value;
+    let text = closeOpenFence(original.trim());
     if (!text) {
       // editing a message and sending it empty = deleting it (after confirmation; otherwise editing goes on)
       if (this.edit && !scheduleAt && await confirmDeleteMessage(this.editedOriginal())) this.cancelEdit(true);
@@ -3220,6 +3235,18 @@ class Composer {
     if (roomMention) content["m.mentions"].room = true;
     const html = toHtml(text, mentionMap);
     if (isFormatted(text, html)) { content.format = "org.matrix.custom.html"; content.formatted_body = html; }
+    // larger than a Matrix event can be (counted as if encrypted first: the room is only asked when it matters)
+    if (estimatedEventBytes(content, true) > MAX_EVENT_BYTES) {
+      const bytes = estimatedEventBytes(content, await isRoomEncrypted(roomId, roomClient(this.room)));
+      if (bytes > MAX_EVENT_BYTES) {
+        if (this.edit || scheduleAt) {
+          toast(this.edit ? T("This text is too long for a message: an edit cannot be sent as a file.")
+            : T("This text is too long for a message, so it cannot be scheduled. Send it now: pticha will offer to send it as a text file (.txt)."), true);
+          return this.restoreText(original);
+        }
+        return this.offerAsFile(text, original, { roomId, threadId, bytes });
+      }
+    }
     try {
       if (this.edit) {
         // an edit always targets the original message (an edit of an edit is not valid in Matrix)
@@ -3252,6 +3279,28 @@ class Composer {
       console.error(e);
       toast(e.data?.error || e.message, true);
     }
+  }
+  /** Puts back a text that was not sent (unless the user has typed something else meanwhile). */
+  restoreText(original) {
+    if (this.ta.value.trim()) return;
+    this.ta.value = original;
+    this.autoGrow(); this.updateSend(); this.saveDraft();
+    this.focus();
+  }
+  /**
+   * Message too long for Matrix: offers to send it as a text file (.txt) instead, in the same thread and as a reply
+   * to the same message; the text comes back into the field when the user declines or the sending fails.
+   */
+  async offerAsFile(text, original, { roomId, threadId, bytes }) {
+    const ok = await confirmModal(T("Message too long"),
+      T("This message ({0}) is larger than what a Matrix message can hold. Send it as a text file (.txt) instead?", fmtSize(bytes)),
+      T("Send as a .txt file"));
+    if (!ok) return this.restoreText(original);
+    const reply = this.reply;
+    const file = new File([text], longMessageFileName(), { type: "text/plain" });
+    const sent = await uploadFiles([file], roomId, threadId, { client: roomClient(this.room), replyTo: reply?.getId() });
+    if (!sent) return this.restoreText(original);
+    if (reply && this.reply === reply) this.cancelReply();
   }
   destroy() { this.saveDraft(); clearTimeout(this.typingTimer); this.voice?.cancel(); }
 
@@ -3447,26 +3496,31 @@ $("#room").addEventListener("drop", (e) => {
   uploadFiles([...e.dataTransfer.files], currentRoomId, inThread ? threadComposer.threadId : null);
 });
 
-async function isRoomEncrypted(roomId) {
-  try { return await client.getCrypto()?.isEncryptionEnabledInRoom(roomId); }
-  catch { return !!client.getRoom(roomId)?.hasEncryptionStateEvent(); }
+async function isRoomEncrypted(roomId, cl = client) {
+  try { return await cl.getCrypto()?.isEncryptionEnabledInRoom(roomId); }
+  catch { return !!cl.getRoom(roomId)?.hasEncryptionStateEvent(); }
 }
 
-async function uploadOne(blob, name, mime, encrypted) {
+async function uploadOne(blob, name, mime, encrypted, cl = client) {
   if (encrypted) {
     const { data, info } = await encryptAttachment(await blob.arrayBuffer());
-    const up = await client.uploadContent(new Blob([data]), { type: "application/octet-stream", name, includeFilename: false });
+    const up = await cl.uploadContent(new Blob([data]), { type: "application/octet-stream", name, includeFilename: false });
     return { file: { ...info, url: up.content_uri, mimetype: mime } };
   }
-  const up = await client.uploadContent(blob, { type: mime, name });
+  const up = await cl.uploadContent(blob, { type: mime, name });
   return { url: up.content_uri };
 }
 
-async function uploadFiles(files, roomId, threadId = null) {
-  if (!roomId) return;
-  const encrypted = await isRoomEncrypted(roomId);
-  let maxSize = null;
-  try { maxSize = (await client.getMediaConfig())["m.upload.size"]; } catch {}
+/**
+ * Sends files to a room (thread). opts.client: account that sends (the open room's by default);
+ * opts.replyTo: ID of the message the files answer. Returns the number of files sent.
+ */
+async function uploadFiles(files, roomId, threadId = null, opts = {}) {
+  if (!roomId) return 0;
+  const cl = opts.client || client;
+  const encrypted = await isRoomEncrypted(roomId, cl);
+  let maxSize = null, sent = 0;
+  try { maxSize = (await cl.getMediaConfig())["m.upload.size"]; } catch {}
   for (const file of files) {
     if (maxSize && file.size > maxSize) { toast(T("{0} exceeds the maximum allowed size ({1}).", file.name, fmtSize(maxSize)), true); continue; }
     const t = toast(T("Sending {0}…", file.name), "", null, 600000);
@@ -3480,19 +3534,22 @@ async function uploadFiles(files, roomId, threadId = null) {
         if (!/gif/.test(mime)) {
           const th = await makeThumbnail(file).catch(() => null);
           if (th) {
-            const r = await uploadOne(th.blob, th.mime === "image/webp" ? "thumbnail.webp" : "thumbnail.jpg", th.mime, encrypted);
+            const r = await uploadOne(th.blob, th.mime === "image/webp" ? "thumbnail.webp" : "thumbnail.jpg", th.mime, encrypted, cl);
             info.thumbnail_info = { w: th.w, h: th.h, mimetype: th.mime, size: th.blob.size };
             if (r.file) info.thumbnail_file = r.file; else info.thumbnail_url = r.url;
           }
         }
       }
-      const content = { msgtype, body: file.name, filename: file.name, info, ...(await uploadOne(file, file.name, mime, encrypted)) };
-      await client.sendMessage(roomId, threadId, content);
+      const content = { msgtype, body: file.name, filename: file.name, info, ...(await uploadOne(file, file.name, mime, encrypted, cl)) };
+      if (opts.replyTo) content["m.relates_to"] = { "m.in_reply_to": { event_id: opts.replyTo } };
+      await cl.sendMessage(roomId, threadId, content);
+      sent++;
     } catch (e) {
       console.error(e);
       toast(T("Failed to send {0}: {1}", file.name, e.data?.error || e.message), true);
     } finally { t.remove(); }
   }
+  return sent;
 }
 
 // ======================================================================

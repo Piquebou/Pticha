@@ -85,6 +85,8 @@ The screenshots are made in the real application with fictional data (`node scri
   **animated GIFs** and **shared GIF packs** hosted on your Matrix server (no third-party service; a whole folder of
   images can be imported into a pack);
   link previews (unencrypted rooms)
+- **Messages too long for Matrix** (over 64 KB): pticha offers to send them as a text file (`.txt`) instead, in the same
+  thread and as a reply to the same message; text files are read in pticha with **Read** (plain text, nothing interpreted)
 - "… is typing" indicator, desktop and sound notifications; "Busy" status: only direct messages and
   direct mentions notify
 

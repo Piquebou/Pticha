@@ -192,3 +192,39 @@ describe("emoticons turned into emojis", () => {
     expect(Object.keys(EMOTICONS).length).toBeGreaterThan(30);
   });
 });
+
+import { MAX_EVENT_BYTES, estimatedEventBytes, isTooLargeForMessage, isTextTooLarge, longMessageFileName } from "../../src/logic.js";
+describe("messages too long for Matrix (offered as a .txt file)", () => {
+  const msg = (body) => ({ msgtype: "m.text", body });
+  it("a normal message fits; 70,000 characters do not", () => {
+    expect(isTooLargeForMessage(msg("hello"))).toBe(false);
+    expect(isTooLargeForMessage(msg("a".repeat(70000)))).toBe(true);
+    expect(MAX_EVENT_BYTES).toBe(65536);
+  });
+  it("the size is counted in UTF-8 bytes, not in characters", () => {
+    expect(estimatedEventBytes(msg("\u03a9"))).toBe(estimatedEventBytes(msg("o")) + 1);
+    expect(isTooLargeForMessage(msg("€".repeat(25000)))).toBe(true);     // 25,000 characters, 75,000 bytes
+    expect(isTooLargeForMessage(msg("e".repeat(25000)))).toBe(false);
+  });
+  it("encryption makes the event about a third larger: the limit comes sooner", () => {
+    const text = "a".repeat(55000);
+    expect(isTooLargeForMessage(msg(text), false)).toBe(false);
+    expect(isTooLargeForMessage(msg(text), true)).toBe(true);
+    expect(estimatedEventBytes(msg(text), true)).toBeGreaterThan(estimatedEventBytes(msg(text), false) * 1.3);
+  });
+  it("the formatted copy counts too", () => {
+    const text = "a".repeat(40000);
+    expect(isTooLargeForMessage(msg(text))).toBe(false);
+    expect(isTooLargeForMessage({ ...msg(text), format: "org.matrix.custom.html", formatted_body: text })).toBe(true);
+  });
+  it("check while typing (text alone)", () => {
+    expect(isTextTooLarge("short")).toBe(false);
+    expect(isTextTooLarge("a".repeat(40000))).toBe(false);
+    expect(isTextTooLarge("a".repeat(70000))).toBe(true);
+    expect(isTextTooLarge("a".repeat(50000), true)).toBe(true);
+  });
+  it("file name: date and time, letters, digits and dashes only", () => {
+    expect(longMessageFileName(new Date(2026, 11, 3, 9, 5))).toBe("message-2026-12-03-0905.txt");
+    expect(longMessageFileName()).toMatch(/^message-\d{4}-\d{2}-\d{2}-\d{4}\.txt$/);
+  });
+});

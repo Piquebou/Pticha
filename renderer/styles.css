@@ -253,6 +253,8 @@ svg.i{display:block;flex-shrink:0}
 .m-file .fi{color:var(--primary)}
 .m-file .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-file small{color:var(--text-muted);display:block;font-weight:400}
+.txt-read{margin-left:8px;vertical-align:middle}
+.txt-view{white-space:pre-wrap;word-break:break-word;max-height:65vh;overflow:auto;margin:0;padding:12px;background:var(--bg-input);border:1px solid var(--line-soft);border-radius:var(--radius);font:13px/1.5 var(--mono)}
 .m-preview{display:flex;gap:12px;border-left:4px solid var(--line);padding:4px 12px;margin-top:6px;max-width:560px}
 .m-preview img{width:80px;height:80px;object-fit:cover;border-radius:var(--radius);flex-shrink:0}
 .m-preview b{display:block;color:var(--info)}

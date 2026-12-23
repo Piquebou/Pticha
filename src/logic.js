@@ -40,6 +40,29 @@ export function prepareOutgoing(text, shortcodes, { emoticons = false } = {}) {
   return { text, roomMention };
 }
 
+// ----- Messages too long for Matrix -----
+/** Largest event a Matrix server accepts: 65,536 bytes for the whole event (content, IDs, signatures, hashes). */
+export const MAX_EVENT_BYTES = 65536;
+const EVENT_ENVELOPE = 2048;                    // room and event IDs, sender, timestamps, hashes, signatures…
+const utf8Length = (s) => new TextEncoder().encode(s).length;
+/**
+ * Estimated size of the event that will carry this content. In an encrypted room the content is encrypted
+ * (Megolm, base64: a third larger) together with the event type and the room ID, plus the session fields.
+ */
+export function estimatedEventBytes(content, encrypted = false) {
+  const n = utf8Length(JSON.stringify(content));
+  return encrypted ? Math.ceil(((n + 160) * 4) / 3) + 640 + EVENT_ENVELOPE : n + EVENT_ENVELOPE;
+}
+/** Would the server refuse this message for its size? */
+export const isTooLargeForMessage = (content, encrypted = false) => estimatedEventBytes(content, encrypted) > MAX_EVENT_BYTES;
+/** Check while typing, on the text alone: too long for a message whatever its formatting? */
+export const isTextTooLarge = (text, encrypted = false) => isTooLargeForMessage({ msgtype: "m.text", body: text }, encrypted);
+/** Name of the text file that carries a message too long: "message-2026-12-23-1405.txt" (local time). */
+export function longMessageFileName(date = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `message-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.txt`;
+}
+
 /** Matrix identifier (@user, #room, !room) targeted by a matrix.to link, otherwise null. */
 export function matrixToTarget(href) {
   if (typeof href !== "string") return null;

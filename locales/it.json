@@ -1208,5 +1208,12 @@
   },
   "Turn emoticons into emojis": "Trasforma le emoticon in emoji",
   ":) becomes 🙂, ;) 😉, :D 😀, <3 ❤️… when the message is sent (not in code).": ":) diventa 🙂, ;) 😉, :D 😀, <3 ❤️… all'invio del messaggio (non nel codice).",
-  "Turned off by your administrator.": "Disattivato dal tuo amministratore."
+  "Turned off by your administrator.": "Disattivato dal tuo amministratore.",
+  "This text is too long for a message: an edit cannot be sent as a file.": "Questo testo è troppo lungo per un messaggio: una modifica non può essere inviata come file.",
+  "This text is too long for a message, so it cannot be scheduled. Send it now: pticha will offer to send it as a text file (.txt).": "Questo testo è troppo lungo per un messaggio, quindi non può essere programmato. Invialo ora: pticha proporrà di inviarlo come file di testo (.txt).",
+  "Message too long": "Messaggio troppo lungo",
+  "This message ({0}) is larger than what a Matrix message can hold. Send it as a text file (.txt) instead?": "Questo messaggio ({0}) supera ciò che un messaggio Matrix può contenere. Inviarlo invece come file di testo (.txt)?",
+  "Send as a .txt file": "Invia come file .txt",
+  "Too long for one message: pticha will offer to send it as a text file (.txt).": "Troppo lungo per un solo messaggio: pticha proporrà di inviarlo come file di testo (.txt).",
+  "Read": "Leggi"
 }
