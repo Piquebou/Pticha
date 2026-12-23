@@ -157,9 +157,9 @@ jobs:
             os: windows-latest
             args: --win nsis portable zip --x64 --config.win.signAndEditExecutable=true
           - name: macOS (.dmg)
-            # Intel runner: produces the Apple Silicon and Intel files; GitHub's Apple Silicon runners are often
-            # unavailable (job "not acquired" after ~15 min), which made every release run fail
-            os: macos-15-intel
+            # Apple Silicon runner: produces the Apple Silicon and Intel files. GitHub's Intel runners (macos-15-intel)
+            # were no longer acquired (job cancelled after ~15 min, 4 times in a row in December 2026)
+            os: macos-15
             # Ad hoc signature (no Apple certificate): requires disabling the "hardened runtime"
             args: --mac dmg zip --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false
           - name: Linux (.deb, .rpm)

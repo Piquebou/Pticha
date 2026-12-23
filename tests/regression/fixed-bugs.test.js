@@ -88,8 +88,8 @@ describe("release publishing (CI)", () => {
     expect(job("build")).toMatch(/startsWith\(github\.ref, 'refs\/tags\/v'\) \|\| github\.event_name == 'workflow_dispatch'/);
     for (const j of ["audit", "tests", "e2e", "prepare-release", "build", "release"]) expect(job(j), j).toMatch(/timeout-minutes: \d+/);
   });
-  it("macOS built on an Intel runner (Apple Silicon runners often not acquired: every release run failed), both architectures", () => {
-    expect(job("build")).toMatch(/os: macos-15-intel/);
+  it("macOS built on a runner GitHub acquires (Intel runners no longer were: the release stayed a draft), both architectures", () => {
+    expect(job("build")).toMatch(/os: macos-15\n/);
     expect(job("build")).not.toMatch(/macos-latest/);
     expect(job("build")).toMatch(/--mac dmg zip --arm64 --x64/);
   });

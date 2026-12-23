@@ -359,8 +359,8 @@ CI is set up for the GitHub free plan:
 No artifact is stored (500 MB quota), documentation-only changes trigger nothing, and a new push cancels the
 running workflow on the same branch.
 
-macOS is built on an Intel runner, which produces both the Apple Silicon and Intel files (GitHub's Apple Silicon
-runners are often unavailable).
+macOS is built on an Apple Silicon runner (`macos-15`), which produces both the Apple Silicon and Intel files
+(GitHub's Intel runners were no longer acquired).
 
 ---
 
