@@ -4,6 +4,13 @@ Every version of pticha, newest first. The installers of each version are on the
 [releases page](https://github.com/Piquebou/Pticha/releases).
 After an update, pticha shows the notable changes once (account menu → *What's new* to see them again).
 
+## Unreleased
+
+### Fixed
+- The new version notice only appears once the version has an installer for your system (macOS files can come later)
+- Releases are published as soon as the Windows and Linux installers are built, without waiting for GitHub's macOS
+  machines; the macOS files are added when they are built
+
 ## 1.2.4 — 2026-12-23
 
 ### Added

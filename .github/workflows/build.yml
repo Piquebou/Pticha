@@ -214,8 +214,11 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    # Published as soon as the Windows and Linux installers are there: GitHub's macOS runners are sometimes not
+    # available (job cancelled before it starts). Re-running the macOS job later adds its files, then this job runs
+    # again: checksums updated, macOS note removed.
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.prepare-release.result == 'success' }}
+    needs: [prepare-release, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -233,6 +236,23 @@ jobs:
           find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum > ../SHA256SUMS.txt
           cat ../SHA256SUMS.txt
           gh release upload "$GITHUB_REF_NAME" ../SHA256SUMS.txt --clobber
+
+      - name: Windows and Linux installers present
+        run: |
+          cd installers
+          for p in '*-setup.exe' '*-portable.exe' '*-win.zip' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz'; do
+            compgen -G "$p" > /dev/null || { echo "Missing installer: $p" >&2; exit 1; }
+          done
+
+      # While the macOS files are missing, the release notes say so (the note is removed once they are there)
+      - name: macOS note
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json body -q .body > body.md
+          sed -i '/<!-- macos-pending -->/,$d' body.md
+          if ! compgen -G 'installers/*.dmg' > /dev/null; then
+            printf '<!-- macos-pending -->\n> **macOS**: the macOS files will be added to this release as soon as GitHub provides a macOS build machine again.\n' >> body.md
+          fi
+          gh release edit "$GITHUB_REF_NAME" --notes-file body.md
 
       - name: Publish
         run: gh release edit "$GITHUB_REF_NAME" --draft=false

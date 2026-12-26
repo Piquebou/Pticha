@@ -181,6 +181,15 @@ describe("new version notice", () => {
     expect(u.newerRelease(null, "1.1.4")).toBeNull();
     expect(u.newerRelease("x", "1.1.4")).toBeNull();
   });
+  it("offered only when the release has an installer for the system (macOS files can come later)", () => {
+    const release = { tag_name: "v1.3.0", assets: [{ name: "pticha-1.3.0-setup.exe" }, { name: "pticha-1.3.0-amd64.deb" }, { name: "SHA256SUMS.txt" }] };
+    expect(u.newerRelease(release, "1.2.4", "win32")?.version).toBe("1.3.0");
+    expect(u.newerRelease(release, "1.2.4", "linux")?.version).toBe("1.3.0");
+    expect(u.newerRelease(release, "1.2.4", "darwin")).toBeNull();
+    expect(u.newerRelease({ ...release, assets: [...release.assets, { name: "pticha-1.3.0-arm64.dmg" }] }, "1.2.4", "darwin")?.version).toBe("1.3.0");
+    expect(u.newerRelease({ tag_name: "v1.3.0" }, "1.2.4", "win32")).toBeNull();          // no file list
+    expect(u.newerRelease(release, "1.2.4", "freebsd")).toBeNull();
+  });
 });
 
 describe("microphone (voice messages)", () => {

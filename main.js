@@ -356,7 +356,7 @@ app.whenReady().then(() => {
     try {
       const r = await net.fetch("https://api.github.com/repos/Piquebou/Pticha/releases/latest",
         { headers: { Accept: "application/vnd.github+json", "User-Agent": "pticha" }, cache: "no-store" });
-      return r.ok ? newerRelease(await r.json(), app.getVersion()) : null;
+      return r.ok ? newerRelease(await r.json(), app.getVersion(), process.platform) : null;
     } catch { return null; }
   });
   on("set-language", (_e, l) => {

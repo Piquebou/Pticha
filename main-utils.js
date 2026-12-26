@@ -135,14 +135,21 @@ function isNewerVersion(a, b) {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 }
+/** Installer of each system in a release (a release can be published before its macOS files). */
+const PLATFORM_FILES = { win32: /-setup\.exe$/, darwin: /\.dmg$/, linux: /\.(deb|rpm|AppImage|tar\.gz)$/ };
 /**
- * Latest release given by the GitHub API, checked: { version, url } when it is newer than the running version,
- * otherwise null. Only a page of the project's releases can be opened (never a file to run).
+ * Latest release given by the GitHub API, checked: { version, url } when it is newer than the running version
+ * and, when the system is given, has an installer for it; otherwise null.
+ * Only a page of the project's releases can be opened (never a file to run).
  */
-function newerRelease(release, current) {
+function newerRelease(release, current, platform = null) {
   if (!release || typeof release !== "object" || release.draft || release.prerelease) return null;
   const version = String(release.tag_name || "").replace(/^v/, "");
   if (!parseVersion(version) || !isNewerVersion(version, current)) return null;
+  if (platform) {
+    const file = PLATFORM_FILES[platform];
+    if (!file || !Array.isArray(release.assets) || !release.assets.some((a) => file.test(String(a?.name || "")))) return null;
+  }
   const url = RELEASES_URL + "tag/v" + version;
   return { version, url };
 }

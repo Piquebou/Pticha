@@ -100,6 +100,14 @@ describe("release publishing (CI)", () => {
     expect(job("release")).toContain("--draft=false");
     expect(job("prepare-release")).toContain("--draft");
   });
+  it("published without waiting for macOS (GitHub's macOS runners not acquired: 1.2.4 stayed a draft for days)", () => {
+    expect(job("release")).toMatch(/if: \$\{\{ always\(\) && startsWith\(github\.ref, 'refs\/tags\/v'\) && needs\.prepare-release\.result == 'success' \}\}/);
+    expect(job("release")).toMatch(/needs: \[prepare-release, build\]/);
+    // but never without the Windows and Linux installers, and the notes say when the macOS files are missing
+    for (const p of ["*-setup.exe", "*-portable.exe", "*-win.zip", "*.deb", "*.rpm", "*.AppImage", "*.tar.gz"]) expect(job("release")).toContain(`'${p}'`);
+    expect(job("release")).toContain("macos-pending");
+    expect(job("release").indexOf("installers present")).toBeLessThan(job("release").indexOf("--draft=false"));
+  });
 });
 
 describe("accounts and sessions", () => {
